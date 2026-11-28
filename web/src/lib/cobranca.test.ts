@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { entraNoLote, quemPaga, valorDaCobranca, vencimentoDaCobranca, type DadosPagador } from "./cobranca.ts";
+
+const hoje = new Date(2026, 10, 28);
+
+function dados(campos: Partial<DadosPagador>): DadosPagador {
+  return {
+    nome: "Beatriz Souza",
+    cpf: null,
+    whatsapp: "5511984521100",
+    email: "bia@exemplo.com",
+    dataNascimento: new Date(2015, 2, 9),
+    responsavel: "Carla Souza",
+    responsavelCpf: "52998224725",
+    responsavelTelefone: "5511977771234",
+    ...campos,
+  };
+}
+
+test("quemPaga: aluna menor → o responsável, com telefone sem o 55 e sem e-mail", () => {
+  assert.deepEqual(quemPaga(dados({}), hoje), {
+    pagador: { nome: "Carla Souza", cpf: "52998224725", telefone: "11977771234", email: null },
+  });
+});
+
+test("quemPaga: aluna maior → a própria aluna", () => {
+  assert.deepEqual(quemPaga(dados({ dataNascimento: new Date(1995, 5, 1), cpf: "52998224725" }), hoje), {
+    pagador: { nome: "Beatriz Souza", cpf: "52998224725", telefone: "11984521100", email: "bia@exemplo.com" },
+  });
+});
+
+test("quemPaga: aluna maior sem CPF", () => {
+  assert.deepEqual(quemPaga(dados({ dataNascimento: new Date(1995, 5, 1) }), hoje), {
+    falta: "Falta o CPF de quem paga",
+  });
+});
+
+test("quemPaga: sem data de nascimento", () => {
+  assert.deepEqual(quemPaga(dados({ dataNascimento: null }), hoje), { falta: "Falta a data de nascimento" });
+});
+
+test("quemPaga: menor sem nome, sem celular ou sem CPF do responsável", () => {
+  assert.deepEqual(quemPaga(dados({ responsavel: null }), hoje), { falta: "Falta o nome do responsável" });
+  assert.deepEqual(quemPaga(dados({ responsavelTelefone: null }), hoje), { falta: "Falta o celular do responsável" });
+  assert.deepEqual(quemPaga(dados({ responsavelCpf: null }), hoje), { falta: "Falta o CPF de quem paga" });
+});
+
+test("valorDaCobranca já inclui a multa de 2%, no centavo exato", () => {
+  assert.equal(valorDaCobranca(128.75), 131.33);
+});
+
+test("vencimentoDaCobranca é hoje + 3 dias, virando o mês", () => {
+  assert.equal(vencimentoDaCobranca(hoje), "2026-12-01");
+  assert.equal(vencimentoDaCobranca(new Date(2026, 11, 30)), "2027-01-02");
+});
+
+test("entraNoLote: só atrasadas há no máximo 30 dias", () => {
+  const venceu = (dias: number) => new Date(2026, 10, 28 - dias);
+  assert.equal(entraNoLote({ vencimento: venceu(30), pagaEm: null }, hoje), true);
+  assert.equal(entraNoLote({ vencimento: venceu(1), pagaEm: null }, hoje), true);
+  assert.equal(entraNoLote({ vencimento: venceu(31), pagaEm: null }, hoje), false);
+  assert.equal(entraNoLote({ vencimento: venceu(0), pagaEm: null }, hoje), false);
+  assert.equal(entraNoLote({ vencimento: venceu(5), pagaEm: venceu(1) }, hoje), false);
+});
