@@ -10,18 +10,19 @@
 | `npm test` | Roda os testes automáticos (arquivos `*.test.ts` em `src/lib/`) |
 | `node --env-file=.env.local scripts/verificar-logs.ts` | Confere no banco as regras dos logs (grava registros de teste no log) |
 | `node --env-file=.env.local scripts/verificar-mensalidades.ts` | Confere no banco a geração das mensalidades e as travas das baixas (cria e apaga os próprios dados de teste) |
+| `node --env-file=.env.local scripts/verificar-configuracoes.ts` | Confere no banco a lista dos logins, o log da troca de senha e o fim das sessões (cria e apaga dois logins de teste) |
 
 ## Configurar o Supabase (uma vez)
 
 1. Crie uma conta em https://supabase.com e um projeto novo (região **South America (São Paulo)**). Guarde a senha do banco.
-2. No **SQL Editor**, rode na ordem os arquivos de `../supabase/`: `01-tabelas.sql`, `02-dados-exemplo.sql`, `03-login.sql`, `04-logs.sql` e `05-mensalidades.sql`. Depois, para conferir as travas por perfil, rode `testes/05-travas.sql`: ele termina sempre com um "erro" de propósito, cuja mensagem é o relatório (procure `0 falha(s)`).
+2. No **SQL Editor**, rode na ordem os arquivos de `../supabase/`: `01-tabelas.sql`, `02-dados-exemplo.sql`, `03-login.sql`, `04-logs.sql`, `05-mensalidades.sql` e `06-configuracoes.sql`. Depois, para conferir as travas por perfil, rode `testes/05-travas.sql`: ele termina sempre com um "erro" de propósito, cuja mensagem é o relatório (procure `0 falha(s)`).
 3. Em **Authentication > Sign In / Providers**, desligue **Allow new users to sign up**. Os acessos da equipe são criados só por você.
 4. Em **Authentication > Users > Add user > Create new user**, crie o acesso de cada pessoa da equipe (e-mail e senha, com **Auto Confirm User** marcado). Depois, no SQL Editor, diga quem é quem (perfil `dona` ou `recepcao`):
    ```sql
    insert into equipe (user_id, nome, perfil)
    select id, 'Isabela', 'dona' from auth.users where email = 'email-da-dona@exemplo.com';
    ```
-   Para tirar o acesso de alguém: `update equipe set ativa = false where user_id = (select id from auth.users where email = '...');`. A pessoa deixa de entrar e de ver qualquer dado na hora, e o histórico (baixas, logs) continua mostrando quem fez. Para devolver o acesso, `ativa = true`. Não use `delete`: quem já deu baixa não pode ser apagado.
+   Depois disso, a dona troca as senhas pela tela **Configurações** do sistema. Para tirar o acesso de alguém: `update equipe set ativa = false where user_id = (select id from auth.users where email = '...');`. A pessoa deixa de entrar e de ver qualquer dado na hora, e o histórico (baixas, logs) continua mostrando quem fez. Para devolver o acesso, `ativa = true`. Não use `delete`: quem já deu baixa não pode ser apagado.
 5. Copie `.env.example` para `.env.local` (copie, não renomeie) e preencha:
    - `SUPABASE_URL`: em **Project Settings > Data API**, o campo *Project URL*, sem `/rest/v1` no final.
    - `SUPABASE_PUBLISHABLE_KEY`: em **Project Settings > API Keys**, a chave *Publishable* (começa com `sb_publishable_`).
@@ -68,6 +69,13 @@ Ninguém altera nem apaga um registro com menos de 1 ano, nem com a chave secret
 - **Multa:** 2% uma vez só, depois do vencimento, sem juros (`taxaMulta` em `src/lib/mensalidades.ts`). Na baixa o valor vem sugerido com a multa, e a pessoa corrige se não cobrou.
 - **Travas contra desvio:** cada foto pertence a uma baixa só (o nome do arquivo leva o id da baixa) e não pode ser vazia; a data do pagamento não pode ser futura; o "cobrar desde" da aluna é definido pelo banco, não pela tela; ninguém da equipe apaga aluna, e o banco recusa apagar aluna que tem mensalidade. Na Conferência, cada baixa mostra o valor devido (com a multa, se paga depois do vencimento) ao lado do recebido, e destaca valor a menos, multa não cobrada e pagamento registrado mais de 3 dias depois da data informada.
 - **Foto sem baixa:** se a foto sobe e a gravação da baixa falha logo depois (raro), a foto fica no balde sem uso. Não atrapalha nada, e ninguém apaga foto pelo sistema.
+
+## Configurações (só a dona)
+
+- Lista os logins da equipe com o e-mail de cada um (função `logins_da_equipe()`, `06-configuracoes.sql`). A senha não pode ser vista, só trocada.
+- **Trocar senha:** a dona digita a senha nova duas vezes (mínimo de 8 caracteres) e confirma com a senha dela. O servidor confere a senha dela com um login descartável (`supabaseDescartavel()`), grava a nova com a chave secreta (`auth.admin.updateUserById`), registra no Log ("Trocou a senha", nunca a senha) e encerra as sessões daquele login (`encerrar_sessoes()`). Errar a própria senha também fica no Log.
+- **Fim das sessões na hora:** o crachá de login vale até 1 hora e o banco confere só a assinatura dele. Por isso `eh_da_equipe()`, `eh_dona()` e `membro_da_sessao()` exigem também que a sessão do crachá exista em `auth.sessions` (`sessao_ativa()`). Quem estava logado com a senha antiga cai em "Acesso encerrado" e entra de novo.
+- Cadastrar e desligar logins continua pelo Supabase (seção acima).
 
 ## Observação: Cache Components
 

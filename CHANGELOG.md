@@ -10,6 +10,14 @@ Enquanto o sistema está em construção, a versão começa com **0** e o númer
 
 A versão fica em `web/package.json`, aparece no rodapé do menu do sistema e é marcada no git com uma tag (`v0.7.0`). Para publicar uma versão nova: atualizar o `package.json`, escrever aqui o que mudou, fazer o commit e criar a tag (`git tag -a v0.8.0 -m "..."` e `git push --tags`).
 
+## 0.8.1 (28/11/2026)
+
+- Botão de olho nos campos de senha, para conferir o que foi digitado.
+- Aba **Configurações** (só a dona): os logins da equipe com o e-mail de cada um, e **Trocar senha** de qualquer login, inclusive o da dona, confirmando com a senha dela. A senha nova vale na hora, e os aparelhos com a senha antiga saem do sistema.
+- O Log registra cada troca de senha (sem a senha) e as tentativas com a senha da dona errada.
+- A tela de acesso negado agora diz "Acesso encerrado" e oferece entrar de novo.
+- Para atualizar: rodar `supabase/06-configuracoes.sql` no SQL Editor do Supabase **antes** de publicar o código (o login passa a conferir se a sessão ainda existe; sem a função nova, ninguém entra).
+
 ## 0.8.0 (28/11/2026)
 
 - O sistema cria sozinho a mensalidade de cada mês, todo dia às 3h, com o valor e o dia de vencimento do cadastro. A aluna nova ou reativada começa a pagar no primeiro vencimento depois da entrada, e a mensalidade já aparece na hora do cadastro.

@@ -45,7 +45,7 @@ Cada etapa termina com um commit e uma versão (`CHANGELOG.md`): até a produç�
 | 5 | Login de verdade (Supabase Auth) com dois perfis: dona e recepção | feito |
 | 6 | Logs de atividade (aba só da dona) | feito |
 | 7 | Primeiro deploy na AWS (Amplify Hosting, região Ohio) | feito (v0.7.0) |
-| 8 | Gerar as mensalidades de cada mês automaticamente, baixa manual com comprovante e conferência da dona | feito (v0.8.0) |
+| 8 | Gerar as mensalidades de cada mês automaticamente, baixa manual com comprovante e conferência da dona | feito (v0.8.0); extra v0.8.1: Configurações da dona (troca de senha) e olho na senha |
 | 9 | Asaas em ambiente de testes (sandbox): criar a cobrança e receber o aviso de pagamento | |
 | 10 | Envio pelo WhatsApp e rotina diária na AWS (EventBridge + Lambda), incluindo a limpeza dos logs | |
 | 11 | Refinamento com o cliente: avaliar juntos funções, telas e elementos (textos, botões, cores, informações de cada tela) e ajustar | |
