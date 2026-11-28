@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import type { FormaManual } from "@/lib/baixa";
 import type { PagamentoAConferir } from "@/lib/conferencia";
 import type { FormaPagamento } from "@/lib/mensalidades";
-import { supabaseDaEquipe } from "@/lib/supabase";
+import { supabaseDaEquipe, type Perfil } from "@/lib/supabase";
 
 // Leitura das tabelas do Supabase. As telas usam só estes tipos, sem saber
 // como as colunas se chamam no banco.
@@ -237,4 +237,15 @@ export async function linkDoComprovante(pagamentoId: string): Promise<string | n
   if (!caminho) return null;
   const link = await db.storage.from("comprovantes").createSignedUrl(caminho, 60);
   return link.data?.signedUrl ?? null;
+}
+
+// Logins da equipe (tela Configurações, só a dona). O e-mail vem de
+// auth.users pela função logins_da_equipe (supabase/06-configuracoes.sql),
+// que recusa quem não é a dona.
+export type LoginDaEquipe = { userId: string; nome: string; perfil: Perfil; ativa: boolean; email: string };
+
+export async function listarLoginsDaEquipe(): Promise<LoginDaEquipe[]> {
+  const db = await supabaseDaEquipe();
+  const linhas = exigir(await db.rpc("logins_da_equipe")) as { user_id: string; nome: string; perfil: Perfil; ativa: boolean; email: string }[];
+  return linhas.map((l) => ({ userId: l.user_id, nome: l.nome, perfil: l.perfil, ativa: l.ativa, email: l.email }));
 }

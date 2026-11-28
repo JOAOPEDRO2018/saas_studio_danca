@@ -74,6 +74,14 @@ export async function supabaseLogin() {
   });
 }
 
+// Cliente sem cookies e sem sessão guardada: confere uma senha sem mexer na
+// sessão aberta no navegador (troca de senha em Configurações).
+export function supabaseDescartavel() {
+  return createClient(variavel("SUPABASE_URL"), variavel("SUPABASE_PUBLISHABLE_KEY"), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
 // Cliente com a chave secreta: ignora o RLS. Fica reservado para as rotinas
 // automáticas sem pessoa logada (gerar mensalidades, aviso de pagamento do
 // Asaas) e para gravar no log as tentativas de login que falham
