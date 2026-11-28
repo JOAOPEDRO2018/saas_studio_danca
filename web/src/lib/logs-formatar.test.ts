@@ -74,3 +74,13 @@ test("o que foi feito, em português", () => {
   assert.equal(descreverAcao(registro({ acao: "senha_errada" })), "Tentou entrar com senha errada");
   assert.equal(descreverAcao(registro({ acao: "entrou" })), "Entrou no sistema");
 });
+
+test("responsável da aluna", () => {
+  assert.deepEqual(descreverAlteracoes("alterou", { responsavel: { antes: null, depois: "Carla" } }), ["Responsável: — → Carla"]);
+});
+
+test("data a partir da qual a aluna paga", () => {
+  assert.deepEqual(descreverAlteracoes("criou", { cobrar_desde: { antes: null, depois: "2026-11-20" } }), [
+    "Cobrar desde: 20/11/2026",
+  ]);
+});

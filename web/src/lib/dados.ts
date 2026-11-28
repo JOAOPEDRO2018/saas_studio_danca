@@ -19,6 +19,7 @@ export type Turma = {
 export type Aluna = {
   id: string;
   nome: string;
+  responsavel: string | null; // quem responde pela aluna (mãe, pai...)
   whatsapp: string; // só números, com DDI: "5511984521100"
   turmaIds: string[];
   diaVencimento: number;
@@ -76,11 +77,12 @@ export async function buscarTurma(id: string): Promise<Turma | null> {
   return linha ? paraTurma(linha) : null;
 }
 
-const colunasAluna = "id, nome, whatsapp, dia_vencimento, valor_mensalidade, ativa, matriculas(turma_id)";
+const colunasAluna = "id, nome, responsavel, whatsapp, dia_vencimento, valor_mensalidade, ativa, matriculas(turma_id)";
 
 type LinhaAluna = {
   id: string;
   nome: string;
+  responsavel: string | null;
   whatsapp: string;
   dia_vencimento: number;
   valor_mensalidade: number;
@@ -92,6 +94,7 @@ function paraAluna(a: LinhaAluna): Aluna {
   return {
     id: a.id,
     nome: a.nome,
+    responsavel: a.responsavel,
     whatsapp: a.whatsapp,
     turmaIds: a.matriculas.map((m) => m.turma_id),
     diaVencimento: a.dia_vencimento,

@@ -42,6 +42,7 @@ async function ListaAlunas({ searchParams }: { searchParams: PageProps<"/alunas"
           <tr key={aluna.id} className="hover:bg-[#fdf8fa]">
             <td className="px-4 py-3 font-medium">
               <Link href={`/alunas/${aluna.id}`} className="hover:text-marca hover:underline">{aluna.nome}</Link>
+              {aluna.responsavel && <span className="block text-xs font-normal text-texto-fraco">Resp.: {aluna.responsavel}</span>}
             </td>
             <td className="px-4 py-3 text-texto-medio">{aluna.turmaIds.map((id) => nomeDaTurma.get(id)).join(", ") || "—"}</td>
             <td className="px-4 py-3 text-texto-medio">{formatarWhatsapp(aluna.whatsapp)}</td>

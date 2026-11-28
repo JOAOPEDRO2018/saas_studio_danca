@@ -6,7 +6,7 @@ import { normalizarWhatsapp } from "@/lib/formatar";
 import type { EstadoFormulario } from "@/lib/formulario";
 import { valoresDo } from "@/lib/formulario";
 import { diferencaDeTurmas } from "@/lib/matriculas";
-import { supabaseDaEquipe } from "@/lib/supabase";
+import { supabaseAdmin, supabaseDaEquipe } from "@/lib/supabase";
 
 // Cria a aluna (id null) ou atualiza a aluna com esse id, junto com as turmas
 // em que ela está matriculada.
@@ -14,6 +14,7 @@ export async function salvarAluna(id: string | null, _estado: EstadoFormulario, 
   // Confere o login primeiro: uma Server Action pode ser chamada sem passar pela tela.
   const db = await supabaseDaEquipe();
   const nome = String(formData.get("nome") ?? "").trim();
+  const responsavel = String(formData.get("responsavel") ?? "").trim() || null;
   const whatsapp = normalizarWhatsapp(String(formData.get("whatsapp") ?? ""));
   const diaVencimento = Number(formData.get("diaVencimento"));
   const valor = Number(String(formData.get("valorMensalidade") ?? "").replace(",", "."));
@@ -35,7 +36,16 @@ export async function salvarAluna(id: string | null, _estado: EstadoFormulario, 
     valores: valoresDo(formData),
   });
 
-  const aluna = { nome, whatsapp, dia_vencimento: diaVencimento, valor_mensalidade: valor, ativa };
+  // Aluna nova ou reativada ganha já a mensalidade do mês (se o vencimento
+  // ainda não passou), sem esperar a geração da madrugada.
+  let estavaAtiva = false;
+  if (id) {
+    const atual = await db.from("alunas").select("ativa").eq("id", id).single();
+    if (atual.error) return falha(atual.error.message);
+    estavaAtiva = atual.data.ativa;
+  }
+
+  const aluna = { nome, responsavel, whatsapp, dia_vencimento: diaVencimento, valor_mensalidade: valor, ativa };
   const salva = id
     ? await db.from("alunas").update(aluna).eq("id", id).select("id").single()
     : await db.from("alunas").insert(aluna).select("id").single();
@@ -53,6 +63,13 @@ export async function salvarAluna(id: string | null, _estado: EstadoFormulario, 
   if (incluir.length > 0) {
     const novas = await db.from("matriculas").insert(incluir.map((turma_id) => ({ aluna_id: alunaId, turma_id })));
     if (novas.error) return falha(novas.error.message);
+  }
+
+  if (ativa && !estavaAtiva) {
+    // A geração é uma rotina do sistema: só a chave secreta pode rodá-la
+    // (supabase/05-mensalidades.sql). Se falhar, a rotina da madrugada cobre.
+    const gerada = await supabaseAdmin().rpc("gerar_mensalidades", { p_aluna: alunaId });
+    if (gerada.error) console.error("Falha ao gerar a mensalidade da aluna:", gerada.error.message);
   }
 
   revalidatePath("/", "layout");

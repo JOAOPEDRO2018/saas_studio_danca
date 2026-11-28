@@ -33,6 +33,11 @@ function Formulario({ aluna, turmas }: Props) {
           aria-invalid={!!erros.nome} className={estiloEntrada} />
       </Campo>
 
+      <Campo rotulo="Responsável (opcional)" nome="responsavel" dica="Para alunas menores: quem recebe a cobrança.">
+        <input id="responsavel" name="responsavel" autoComplete="off"
+          defaultValue={valorDe(estado, "responsavel", aluna?.responsavel ?? "")} className={estiloEntrada} />
+      </Campo>
+
       <Campo rotulo="WhatsApp" nome="whatsapp" erro={erros.whatsapp} dica="Com DDD. É para esse número que a cobrança vai.">
         <input id="whatsapp" name="whatsapp" type="tel" inputMode="tel" placeholder="(11) 98452-1100"
           defaultValue={valorDe(estado, "whatsapp", aluna ? formatarWhatsapp(aluna.whatsapp) : "")}

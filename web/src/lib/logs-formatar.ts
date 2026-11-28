@@ -59,12 +59,14 @@ function formatarDia(texto: string) {
 // Nome de cada campo na tela e como mostrar o valor dele.
 const campos: Record<string, { rotulo: string; formato?: (valor: unknown) => string }> = {
   nome: { rotulo: "Nome" },
+  responsavel: { rotulo: "Responsável" },
   professora: { rotulo: "Professora" },
   whatsapp: { rotulo: "WhatsApp", formato: (v) => formatarWhatsapp(String(v)) },
   dia_vencimento: { rotulo: "Dia do vencimento", formato: (v) => `dia ${v}` },
   valor_mensalidade: { rotulo: "Valor", formato: (v) => formatarMoeda(Number(v)) },
   valor: { rotulo: "Valor", formato: (v) => formatarMoeda(Number(v)) },
   ativa: { rotulo: "Situação", formato: (v) => (v ? "ativa" : "inativa") },
+  cobrar_desde: { rotulo: "Cobrar desde", formato: (v) => formatarDia(String(v)) },
   dias: { rotulo: "Dias", formato: (v) => lista.format((v as number[]).map((d) => nomesDias[d])) },
   horario: { rotulo: "Horário", formato: (v) => String(v).slice(0, 5) },
   capacidade: { rotulo: "Capacidade" },
