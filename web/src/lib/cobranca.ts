@@ -1,4 +1,5 @@
 import { dataIso, ehMenor } from "./cadastro.ts";
+import { diaEmBrasilia } from "./fuso.ts";
 import { comMulta } from "./mensalidades.ts";
 
 // Regras da cobrança no Asaas. Não dependem do banco nem do Asaas.
@@ -63,4 +64,25 @@ export function entraNoLote(m: { vencimento: Date; pagaEm: Date | null }, hoje: 
   const inicioDeHoje = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
   const limite = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - limiteDoLoteEmDias);
   return m.vencimento < inicioDeHoje && m.vencimento >= limite;
+}
+
+export type SituacaoCobranca = "aberta" | "paga" | "cancelamento_pendente" | "cancelada";
+export type CobrancaDaTela = { situacao: SituacaoCobranca; link: string; vencimento: Date; criadaEm: Date };
+
+// A cobrança que a tela Mensalidades mostra: a mais recente que não foi
+// cancelada. `criadaEm` vira o dia em Brasília (à meia-noite, como as datas
+// do banco): o servidor da AWS roda em UTC e, depois das 21h, mostraria o
+// dia seguinte.
+export function cobrancaDaTela(
+  linhas: { situacao: string; link: string; vencimento: string; criada_em: string }[],
+): CobrancaDaTela | null {
+  const c = linhas.filter((l) => l.situacao !== "cancelada").sort((a, b) => b.criada_em.localeCompare(a.criada_em))[0];
+  if (!c) return null;
+  const [ano, mes, dia] = c.vencimento.split("-").map(Number);
+  return {
+    situacao: c.situacao as SituacaoCobranca,
+    link: c.link,
+    vencimento: new Date(ano, mes - 1, dia),
+    criadaEm: diaEmBrasilia(new Date(c.criada_em)),
+  };
 }

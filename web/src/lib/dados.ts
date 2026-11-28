@@ -1,7 +1,7 @@
 import "server-only";
 import { connection } from "next/server";
 import type { FormaManual } from "@/lib/baixa";
-import type { DadosPagador } from "@/lib/cobranca";
+import { cobrancaDaTela, type CobrancaDaTela, type DadosPagador } from "@/lib/cobranca";
 import type { PagamentoAConferir } from "@/lib/conferencia";
 import type { FormaPagamento } from "@/lib/mensalidades";
 import { supabaseDaEquipe, type Perfil } from "@/lib/supabase";
@@ -55,12 +55,11 @@ export type Mensalidade = {
   // Etapa 8 têm pagaEm sem baixa registrada.
   pagamento: { id: string; forma: FormaPagamento; valorRecebido: number; conferido: boolean } | null;
   // A cobrança do Asaas mais recente que não foi cancelada, se houver.
-  cobranca: { situacao: SituacaoCobranca; link: string; vencimento: Date; criadaEm: Date } | null;
+  cobranca: CobrancaDaTela | null;
   // Os dados de quem paga, do cadastro da aluna (para saber se dá para gerar a cobrança).
   pagador: DadosPagador;
 };
 
-export type SituacaoCobranca = "aberta" | "paga" | "cancelamento_pendente" | "cancelada";
 
 // "2026-10-05" -> 5 de outubro à meia-noite no fuso local. `new Date(texto)`
 // leria como meia-noite UTC, que no Brasil ainda é o dia anterior.
@@ -218,9 +217,6 @@ function paraMensalidade(m: LinhaMensalidade): Mensalidade {
   // Baixas desfeitas ficam no histórico; vale só a que não foi desfeita.
   const valendo = m.pagamentos.find((p) => p.desfeito_em === null);
   const aluna = m.alunas as AlunaDaMensalidade;
-  const cobranca = m.cobrancas
-    .filter((c) => c.situacao !== "cancelada")
-    .sort((a, b) => b.criada_em.localeCompare(a.criada_em))[0];
   return {
     id: m.id,
     alunaId: m.aluna_id,
@@ -237,14 +233,7 @@ function paraMensalidade(m: LinhaMensalidade): Mensalidade {
           conferido: valendo.conferido_em !== null,
         }
       : null,
-    cobranca: cobranca
-      ? {
-          situacao: cobranca.situacao as SituacaoCobranca,
-          link: cobranca.link,
-          vencimento: lerData(cobranca.vencimento),
-          criadaEm: new Date(cobranca.criada_em),
-        }
-      : null,
+    cobranca: cobrancaDaTela(m.cobrancas),
     pagador: {
       nome: aluna.nome,
       cpf: aluna.cpf,

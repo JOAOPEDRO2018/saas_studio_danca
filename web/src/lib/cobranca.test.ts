@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { entraNoLote, quemPaga, valorDaCobranca, vencimentoDaCobranca, type DadosPagador } from "./cobranca.ts";
+import { cobrancaDaTela, entraNoLote, quemPaga, valorDaCobranca, vencimentoDaCobranca, type DadosPagador } from "./cobranca.ts";
 
 const hoje = new Date(2026, 10, 28);
 
@@ -62,4 +62,15 @@ test("entraNoLote: só atrasadas há no máximo 30 dias", () => {
   assert.equal(entraNoLote({ vencimento: venceu(31), pagaEm: null }, hoje), false);
   assert.equal(entraNoLote({ vencimento: venceu(0), pagaEm: null }, hoje), false);
   assert.equal(entraNoLote({ vencimento: venceu(5), pagaEm: venceu(1) }, hoje), false);
+});
+
+test("cobrancaDaTela: a mais recente não cancelada, com o dia da criação em Brasília", () => {
+  const c = cobrancaDaTela([
+    { situacao: "cancelada", link: "https://x/1", vencimento: "2026-11-30", criada_em: "2026-11-29T02:00:00+00:00" },
+    { situacao: "aberta", link: "https://x/2", vencimento: "2026-12-01", criada_em: "2026-11-29T01:30:00+00:00" },
+    { situacao: "paga", link: "https://x/0", vencimento: "2026-11-20", criada_em: "2026-11-17T12:00:00+00:00" },
+  ]);
+  // 01:30 UTC de 29/11 ainda é 22:30 de 28/11 em Brasília.
+  assert.deepEqual(c, { situacao: "aberta", link: "https://x/2", vencimento: new Date(2026, 11, 1), criadaEm: new Date(2026, 10, 28) });
+  assert.equal(cobrancaDaTela([{ situacao: "cancelada", link: "l", vencimento: "2026-11-30", criada_em: "2026-11-29T02:00:00+00:00" }]), null);
 });
