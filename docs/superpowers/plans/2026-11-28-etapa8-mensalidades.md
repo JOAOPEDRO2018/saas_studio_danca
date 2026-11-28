@@ -50,7 +50,7 @@
 
 **Interfaces (produz):**
 - `alunas.responsavel text null`, `alunas.cobrar_desde date not null`.
-- Tabela `pagamentos`, com as colunas da spec. FK `registrado_por`/`conferido_por`/`desfeito_por` → `equipe(user_id)`.
+- Tabela `pagamentos`, com as colunas da spec. FK `registrado_por`/`conferido_por`/`desfeito_por` → `equipe(user_id)`. `registrado_por uuid not null default auth.uid()`, então a tela não precisa enviar o id.
 - `public.gerar_mensalidades(p_aluna uuid default null, p_hoje date default null) returns integer`. `p_hoje` null = hoje em Brasília. Retorna quantas mensalidades criou.
 - Balde `comprovantes`. Job pg_cron `gerar-mensalidades`, `'0 6 * * *'`, `select public.gerar_mensalidades()`.
 
@@ -93,9 +93,9 @@
 7. **pg_cron:** `create extension if not exists pg_cron;` e `select cron.schedule('gerar-mensalidades', '0 6 * * *', $$select public.gerar_mensalidades()$$);`. Se o Supabase recusar a extensão por SQL, o comentário manda ativar em Database → Extensions e rodar de novo.
 
 - [ ] **Passo 1: Escrever `verificar-mensalidades.ts`.** Ele cria e remove os próprios dados de teste: alunas "Teste mensalidade …", foto mínima JPEG subida com a chave secreta. Confere:
-  - **geração com `p_hoje = '2026-11-20'`:**
+  - **geração com `p_hoje = '2026-11-20'`, sempre passando `p_aluna`** (para não gerar novembro para as alunas de exemplo):
     - aluna com `cobrar_desde = '2026-11-20'`, dia 10 → 0 criadas;
-    - aluna com dia 20 → 1 (no dia do vencimento conta);
+    - aluna com `cobrar_desde = '2026-11-20'`, dia 20 → 1 (no dia do vencimento conta);
     - aluna com `cobrar_desde = '2026-11-05'`, dia 10 → 1, com `vencimento = 2026-11-10` e `valor = valor_mensalidade`;
     - aluna inativa → 0;
     - rodar de novo → 0 (idempotente).
@@ -147,7 +147,7 @@
 - [ ] **Passo 4: Formulário:**
   - campo opcional "Responsável" logo abaixo de Nome, com a dica "Para alunas menores: quem recebe a cobrança.";
   - a action grava `responsavel` (texto aparado, vazio → null);
-  - depois de salvar uma aluna **nova** ou **reativada** (`ativa` era false e agora é true), chama `supabaseAdmin().rpc("gerar_mensalidades", { p_aluna: alunaId })`; se falhar, só `console.error`, porque a rotina da madrugada cobre.
+  - depois de salvar uma aluna **nova** ou **reativada** (`ativa` era false e agora é true; ler o `ativa` atual antes do update), chama `supabaseAdmin().rpc("gerar_mensalidades", { p_aluna: alunaId })`; se falhar, só `console.error`, porque a rotina da madrugada cobre.
   - A lista de alunas mostra o responsável em texto menor abaixo do nome, quando houver.
 - [ ] **Passo 5: Verificar** com `npm run lint`, `npx tsc --noEmit` e `npm test`. No navegador (sessão do usuário): criar a aluna fictícia "Teste Responsável", com vencimento num dia ≥ hoje, e ver a mensalidade do mês aparecer em Mensalidades. Depois inativá-la (dado de teste, removido no fim da Tarefa 6).
 - [ ] **Passo 6: Commit** "Etapa 8: campo Responsável e mensalidade gerada ao cadastrar".
@@ -234,7 +234,7 @@
     - `supabaseDaEquipe()` primeiro;
     - `validarBaixa` com `hoje()`;
     - gera o id com `crypto.randomUUID()` e sobe a foto em `AAAA/MM/<id>.jpg` com `contentType: "image/jpeg"`;
-    - insere o pagamento com esse `id`, `registrado_por` = usuário logado (`getClaims().sub`, ver `supabase.ts`) e o caminho;
+    - insere o pagamento com esse `id` e o caminho (`registrado_por` vem do default `auth.uid()` do banco);
     - erro `23505` → `geral`: "Esta mensalidade já tem baixa."; outros erros → "Não foi possível salvar: …";
     - `revalidatePath("/", "layout")` e `redirect("/mensalidades")`.
     - A foto órfã (subiu, mas o insert falhou) fica registrada no README como aceitável.
