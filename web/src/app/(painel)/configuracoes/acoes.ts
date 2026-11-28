@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { gravarTrocaDeSenha } from "@/lib/log-troca-senha";
 import { mensagemDoErroDeSenha, validarTrocaDeSenha, type ErrosTrocaSenha } from "@/lib/senha";
 import { membroAtual, supabaseAdmin, supabaseDaEquipe, supabaseDescartavel } from "@/lib/supabase";
 
@@ -10,10 +11,10 @@ export type EstadoTrocaSenha = { erros: ErrosTrocaSenha & { geral?: string }; tr
 
 type Cliente = Awaited<ReturnType<typeof supabaseDaEquipe>>;
 
-// Grava no log. Se falhar, só avisa no terminal do servidor: um problema no
-// log não desfaz uma troca de senha que já aconteceu.
-async function registrar(db: Cliente, alvoId: string, acao: "trocou_senha" | "confirmacao_errada") {
-  const { error } = await db.rpc("registrar_troca_de_senha", { p_alvo: alvoId, p_acao: acao });
+// A dona errou a própria senha ao confirmar: grava no log com a sessão dela,
+// que ainda vale (nada foi trocado). Se falhar, só avisa no terminal.
+async function registrarConfirmacaoErrada(db: Cliente, alvoId: string) {
+  const { error } = await db.rpc("registrar_troca_de_senha", { p_alvo: alvoId, p_acao: "confirmacao_errada" });
   if (error) console.error("Não foi possível gravar a troca de senha no log:", error.message);
 }
 
@@ -33,9 +34,8 @@ export async function trocarSenha(alvoId: string, _estado: EstadoTrocaSenha, for
 
   // Só logins da equipe (um id forjado no formulário não passa daqui).
   const logins = await db.rpc("logins_da_equipe");
-  if (logins.error || !(logins.data as { user_id: string }[]).some((l) => l.user_id === alvoId)) {
-    return { erros: { geral: "Login não encontrado." } };
-  }
+  const alvo = logins.error ? undefined : (logins.data as { user_id: string; nome: string }[]).find((l) => l.user_id === alvoId);
+  if (!alvo) return { erros: { geral: "Login não encontrado." } };
 
   // Confere a senha da dona com um login descartável, que não mexe na sessão
   // aberta no navegador.
@@ -47,7 +47,7 @@ export async function trocarSenha(alvoId: string, _estado: EstadoTrocaSenha, for
   const conferencia = await descartavel.auth.signInWithPassword({ email: emailDaDona, password: entrada.senhaAtual });
   if (conferencia.error) {
     if (conferencia.error.code === "invalid_credentials") {
-      await registrar(db, alvoId, "confirmacao_errada");
+      await registrarConfirmacaoErrada(db, alvoId);
       return { erros: { senhaAtual: "Sua senha atual não confere." } };
     }
     console.error("Falha ao conferir a senha da dona:", conferencia.error.code ?? conferencia.error.message);
@@ -63,9 +63,9 @@ export async function trocarSenha(alvoId: string, _estado: EstadoTrocaSenha, for
     return { erros: { geral: mensagemDoErroDeSenha(troca.error.code) } };
   }
 
-  // Log antes de encerrar as sessões: se a senha trocada é a da dona, depois
-  // disso o banco já não a reconhece.
-  await registrar(db, alvoId, "trocou_senha");
+  // Gravado com a chave secreta: a troca acima já encerrou as sessões do login
+  // trocado, e, se ele é o da própria dona, a sessão dela já não vale aqui.
+  await gravarTrocaDeSenha(admin, { donaId, donaNome: (await membroAtual()).nome, alvoId, alvoNome: alvo.nome });
   const fim = await admin.rpc("encerrar_sessoes", { p_user: alvoId });
   if (fim.error) console.error("Não foi possível encerrar as sessões:", fim.error.message);
 

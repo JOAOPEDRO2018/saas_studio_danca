@@ -6,6 +6,7 @@
 // @exemplo.invalid e senhas geradas aqui, que nunca são impressas) e os apaga
 // no final. Os registros que eles geram no log ficam, como nos outros scripts.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { gravarTrocaDeSenha } from "../src/lib/log-troca-senha.ts";
 
 function variavel(nome: string) {
   const valor = process.env[nome];
@@ -131,6 +132,28 @@ try {
     const semSessao = await comNova.from("mensalidades").select("id").limit(1);
     conferir("e esse aparelho deixa de ler as mensalidades na hora", !!semSessao.error || semSessao.data.length === 0, semSessao.data?.length);
   }
+
+  // A dona troca a PRÓPRIA senha, na mesma ordem da tela (configuracoes/acoes.ts):
+  // troca, grava no log, encerra as sessões. O Supabase já derruba a sessão
+  // dela na troca, então o log não pode depender da sessão dela.
+  const senhaAntigaDaDona = dona.senha;
+  dona.senha = novaSenha();
+  const trocaDona = await admin.auth.admin.updateUserById(dona.id, { password: dona.senha });
+  conferir("a dona troca a própria senha", !trocaDona.error, trocaDona.error?.message);
+  const gravou = await gravarTrocaDeSenha(admin, { donaId: dona.id, donaNome: dona.nome, alvoId: dona.id, alvoNome: dona.nome });
+  conferir("o log da troca da própria senha é gravado", gravou, gravou);
+  await admin.rpc("encerrar_sessoes", { p_user: dona.id });
+  const logDona = await admin.from("logs").select("quem, descricao, alteracoes").eq("acao", "trocou_senha").eq("registro_id", dona.id);
+  conferir(
+    "o log mostra que a dona trocou a própria senha, sem senha",
+    logDona.data?.length === 1 && logDona.data[0].quem === dona.nome && logDona.data[0].descricao === dona.nome &&
+      !JSON.stringify(logDona.data).includes(dona.senha),
+    logDona.error ?? logDona.data,
+  );
+  const donaAntiga = await comoDona.from("mensalidades").select("id").limit(1);
+  conferir("o aparelho da dona com a senha antiga sai", !!donaAntiga.error || donaAntiga.data.length === 0, donaAntiga.data?.length);
+  conferir("a dona não entra com a senha antiga", (await entrar(dona.email, senhaAntigaDaDona)) === null);
+  conferir("a dona entra com a senha nova", (await entrar(dona.email, dona.senha)) !== null);
 } finally {
   // Limpeza: tira da equipe e apaga os logins (as sessões vão junto).
   for (const login of criados) {
