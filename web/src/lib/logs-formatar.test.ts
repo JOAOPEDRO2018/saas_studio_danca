@@ -84,3 +84,35 @@ test("data a partir da qual a aluna paga", () => {
     "Cobrar desde: 20/11/2026",
   ]);
 });
+
+test("baixa manual registrada", () => {
+  assert.equal(descreverAcao(registro({ acao: "criou", tabela: "pagamentos" })), "Criou o pagamento");
+  assert.deepEqual(
+    descreverAlteracoes("criou", {
+      forma: { antes: null, depois: "cartao" },
+      valor_recebido: { antes: null, depois: 122.4 },
+      pago_em: { antes: null, depois: "2026-11-20" },
+      comprovante: { antes: null, depois: "2026/11/abc.jpg" },
+      registrado_por: { antes: null, depois: "0d1e2f" },
+    }),
+    [reais("Forma: Cartão"), reais("Valor recebido: R$ 122,40"), "Pagamento: 20/11/2026", "Comprovante: foto anexada"],
+  );
+});
+
+test("baixa conferida e desfeita", () => {
+  assert.deepEqual(
+    descreverAlteracoes("alterou", {
+      conferido_em: { antes: null, depois: "2026-11-28T17:05:00+00:00" },
+      conferido_por: { antes: null, depois: "0d1e2f" },
+    }),
+    ["Conferido em: — → 28/11/2026 14:05"],
+  );
+  assert.deepEqual(
+    descreverAlteracoes("alterou", {
+      desfeito_em: { antes: null, depois: "2026-11-28T17:05:00+00:00" },
+      desfeito_por: { antes: null, depois: "0d1e2f" },
+      motivo_desfeito: { antes: null, depois: "Aluna errada" },
+    }),
+    ["Desfeito em: — → 28/11/2026 14:05", "Motivo: — → Aluna errada"],
+  );
+});

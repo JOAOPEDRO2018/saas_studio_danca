@@ -2,6 +2,7 @@
 // aba "Logs". Funções puras, testadas em logs-formatar.test.ts (npm test).
 import { formatarMoeda, formatarWhatsapp, nomesDias } from "./formatar.ts";
 import { fusoDoStudio } from "./fuso.ts";
+import { rotuloDaForma, type FormaPagamento } from "./mensalidades.ts";
 
 export type AcaoLog = "criou" | "alterou" | "removeu" | "entrou" | "saiu" | "senha_errada" | "sem_acesso";
 
@@ -27,7 +28,12 @@ export function formatarDataHora(data: Date) {
   return `${dia.format(data)} ${hora.format(data)}`;
 }
 
-const nomesTabelas: Record<string, string> = { turmas: "a turma", alunas: "a aluna", mensalidades: "a mensalidade" };
+const nomesTabelas: Record<string, string> = {
+  turmas: "a turma",
+  alunas: "a aluna",
+  mensalidades: "a mensalidade",
+  pagamentos: "o pagamento",
+};
 
 export function descreverAcao(registro: RegistroLog) {
   const { acao, tabela } = registro;
@@ -73,7 +79,17 @@ const campos: Record<string, { rotulo: string; formato?: (valor: unknown) => str
   referencia: { rotulo: "Mês" },
   vencimento: { rotulo: "Vencimento", formato: (v) => formatarDia(String(v)) },
   paga_em: { rotulo: "Pagamento", formato: (v) => formatarDia(String(v)) },
+  forma: { rotulo: "Forma", formato: (v) => rotuloDaForma[v as FormaPagamento] ?? String(v) },
+  valor_recebido: { rotulo: "Valor recebido", formato: (v) => formatarMoeda(Number(v)) },
+  pago_em: { rotulo: "Pagamento", formato: (v) => formatarDia(String(v)) },
+  comprovante: { rotulo: "Comprovante", formato: () => "foto anexada" },
+  conferido_em: { rotulo: "Conferido em", formato: (v) => formatarDataHora(new Date(String(v))) },
+  desfeito_em: { rotulo: "Desfeito em", formato: (v) => formatarDataHora(new Date(String(v))) },
+  motivo_desfeito: { rotulo: "Motivo" },
 };
+
+// Ids de quem registrou, conferiu ou desfez: o log já mostra quem fez a ação.
+const camposOcultos = new Set(["registrado_por", "conferido_por", "desfeito_por", "registrado_em"]);
 
 function formatarValor(campo: string, valor: unknown) {
   if (valor === null || valor === undefined) return campo === "paga_em" ? "não pago" : "—";
@@ -89,7 +105,9 @@ const posicao = (campo: string) => (ordem.includes(campo) ? ordem.indexOf(campo)
 // Uma linha por campo. Na alteração, "Valor: R$ 340,00 → R$ 360,00"; na
 // inclusão só o valor novo, e na remoção só o antigo.
 export function descreverAlteracoes(acao: AcaoLog, alteracoes: Alteracoes | null): string[] {
-  const entradas = Object.entries(alteracoes ?? {}).sort(([a], [b]) => posicao(a) - posicao(b));
+  const entradas = Object.entries(alteracoes ?? {})
+    .filter(([campo]) => !camposOcultos.has(campo))
+    .sort(([a], [b]) => posicao(a) - posicao(b));
   return entradas.map(([campo, { antes, depois }]) => {
     const rotulo = campos[campo]?.rotulo ?? campo;
     if (acao === "criou") return `${rotulo}: ${formatarValor(campo, depois)}`;
