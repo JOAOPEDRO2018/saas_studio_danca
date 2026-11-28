@@ -12,7 +12,7 @@ const itens = [
 ];
 
 // Aba que só a dona vê.
-const itensDona = [...itens, { href: "/logs", rotulo: "Logs" }];
+const itensDona = [...itens, { href: "/conferencia", rotulo: "Conferência" }, { href: "/logs", rotulo: "Logs" }];
 
 type Props = { horizontal: boolean; ehDona: boolean };
 

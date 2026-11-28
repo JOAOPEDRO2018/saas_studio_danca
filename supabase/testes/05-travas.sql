@@ -124,8 +124,14 @@ begin
   end;
   v_rel := v_rel || public.teste_travas_linha(v_certo, 'recepção não roda a geração de mensalidades');
 
+  select count(*) into v_n from public.equipe where user_id = v_dona;
+  v_rel := v_rel || public.teste_travas_linha(v_n = 0, 'recepção não vê o cadastro das outras pessoas da equipe');
+
   ---------------------------------------------------------------- dona
   perform set_config('request.jwt.claims', json_build_object('sub', v_dona, 'role', 'authenticated')::text, true);
+
+  select nome into v_valor from public.equipe where user_id = v_recepcao;
+  v_rel := v_rel || public.teste_travas_linha(v_valor = 'Recepção (teste)', 'dona vê o nome de quem deu a baixa');
 
   update public.pagamentos set conferido_em = now() where id = v_pag;
   get diagnostics v_n = row_count;

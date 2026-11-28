@@ -1,5 +1,7 @@
 import "server-only";
 import { connection } from "next/server";
+import type { FormaManual } from "@/lib/baixa";
+import type { PagamentoAConferir } from "@/lib/conferencia";
 import type { FormaPagamento } from "@/lib/mensalidades";
 import { supabaseDaEquipe } from "@/lib/supabase";
 
@@ -177,4 +179,60 @@ function paraMensalidade(m: LinhaMensalidade): Mensalidade {
         }
       : null,
   };
+}
+
+// Baixas manuais que a dona ainda não conferiu (nem foram desfeitas), da mais
+// antiga para a mais nova. O nome de quem registrou vem da tabela equipe: a
+// dona vê a equipe toda (supabase/05-mensalidades.sql).
+export async function listarPagamentosAConferir(): Promise<PagamentoAConferir[]> {
+  await connection();
+  const db = await supabaseDaEquipe();
+  const linhas = exigir(
+    await db
+      .from("pagamentos")
+      .select(
+        "id, mensalidade_id, forma, valor_recebido, pago_em, registrado_em, comprovante, " +
+          "equipe!pagamentos_registrado_por_fkey(nome), mensalidades(referencia, alunas(nome))",
+      )
+      .is("conferido_em", null)
+      .is("desfeito_em", null)
+      .neq("forma", "asaas")
+      .order("registrado_em", { ascending: true }),
+  ) as unknown as {
+    id: string;
+    mensalidade_id: string;
+    forma: FormaManual;
+    valor_recebido: number;
+    pago_em: string;
+    registrado_em: string;
+    comprovante: string;
+    equipe: { nome: string } | null;
+    mensalidades: { referencia: string; alunas: { nome: string } };
+  }[];
+  return linhas.map((p) => ({
+    id: p.id,
+    mensalidadeId: p.mensalidade_id,
+    alunaNome: p.mensalidades.alunas.nome,
+    referencia: p.mensalidades.referencia,
+    forma: p.forma,
+    valorRecebido: Number(p.valor_recebido),
+    pagoEm: lerData(p.pago_em),
+    registradoPor: p.equipe?.nome ?? "(sem nome)",
+    registradoEm: new Date(p.registrado_em),
+    comprovante: p.comprovante,
+  }));
+}
+
+// Link temporário (60 segundos) para abrir a foto de um comprovante. O balde é
+// privado: sem esse link, ninguém de fora vê a foto.
+export async function linkDoComprovante(pagamentoId: string): Promise<string | null> {
+  await connection();
+  const db = await supabaseDaEquipe();
+  if (!formatoId.test(pagamentoId)) return null;
+  const { data, error } = await db.from("pagamentos").select("comprovante").eq("id", pagamentoId).maybeSingle();
+  if (error) throw new Error(`Erro ao ler o banco: ${error.message}`);
+  const caminho = (data as { comprovante: string | null } | null)?.comprovante;
+  if (!caminho) return null;
+  const link = await db.storage.from("comprovantes").createSignedUrl(caminho, 60);
+  return link.data?.signedUrl ?? null;
 }

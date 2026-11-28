@@ -237,6 +237,13 @@ create policy "equipe registra baixa manual" on pagamentos
     and comprovante is not null
   );
 
+-- A dona vê o nome de toda a equipe, para saber quem deu cada baixa na
+-- Conferência. A recepção continua vendo só o próprio cadastro (03-login.sql).
+drop policy if exists "dona ve a equipe" on equipe;
+create policy "dona ve a equipe" on equipe
+  for select to authenticated
+  using ((select public.eh_dona()));
+
 drop policy if exists "dona confere e desfaz" on pagamentos;
 create policy "dona confere e desfaz" on pagamentos
   for update to authenticated
