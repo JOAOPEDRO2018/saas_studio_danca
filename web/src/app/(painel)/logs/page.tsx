@@ -15,7 +15,7 @@ async function ListaLogs({ searchParams }: { searchParams: PageProps<"/logs">["s
   // Só a dona. Para a recepção a página "não existe", em vez de uma tabela vazia.
   if ((await membroAtual()).perfil !== "dona") notFound();
   const pagina = Math.max(1, Math.floor(Number((await searchParams).pagina)) || 1);
-  const { itens, temMais } = await listarLogs(pagina);
+  const { itens, temMais, nomes } = await listarLogs(pagina);
 
   return (
     <>
@@ -24,7 +24,7 @@ async function ListaLogs({ searchParams }: { searchParams: PageProps<"/logs">["s
       ) : (
         <Tabela colunas={["Quando", "Quem", "O que fez", "Onde", "Detalhes"]}>
           {itens.map((registro) => {
-            const detalhes = descreverAlteracoes(registro.acao, registro.alteracoes);
+            const detalhes = descreverAlteracoes(registro.acao, registro.alteracoes, nomes);
             return (
               <tr key={registro.id} className="align-top hover:bg-[#fdf8fa]">
                 <td className="whitespace-nowrap px-4 py-3 text-texto-medio">{formatarDataHora(registro.criadoEm)}</td>

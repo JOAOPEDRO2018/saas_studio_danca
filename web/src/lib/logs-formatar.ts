@@ -1,12 +1,13 @@
 // Transforma os registros da tabela logs (supabase/04-logs.sql) nos textos da
 // aba "Logs". Funções puras, testadas em logs-formatar.test.ts (npm test).
-import { formatarMoeda, formatarWhatsapp, nomesDias } from "./formatar.ts";
+import { formatarCep, formatarCpf, formatarMoeda, formatarWhatsapp, nomesDias } from "./formatar.ts";
 import { fusoDoStudio } from "./fuso.ts";
 import { rotuloDaForma, type FormaPagamento } from "./mensalidades.ts";
 
 export type AcaoLog =
   | "criou" | "alterou" | "removeu" | "entrou" | "saiu" | "senha_errada" | "sem_acesso"
-  | "trocou_senha" | "confirmacao_errada"; // troca de senha pela dona (supabase/06-configuracoes.sql)
+  | "trocou_senha" | "confirmacao_errada" // troca de senha pela dona (supabase/06-configuracoes.sql)
+  | "pagamento_em_dobro"; // o Asaas recebeu de uma mensalidade que já estava paga (supabase/07-asaas.sql)
 
 export type Alteracoes = Record<string, { antes: unknown; depois: unknown }>;
 
@@ -35,6 +36,7 @@ const nomesTabelas: Record<string, string> = {
   alunas: "a aluna",
   mensalidades: "a mensalidade",
   pagamentos: "o pagamento",
+  cobrancas: "a cobrança",
 };
 
 export function descreverAcao(registro: RegistroLog) {
@@ -59,6 +61,8 @@ export function descreverAcao(registro: RegistroLog) {
       return "Trocou a senha";
     case "confirmacao_errada":
       return "Errou a própria senha ao trocar uma senha";
+    case "pagamento_em_dobro":
+      return "Pagamento em dobro pelo Asaas: devolver pelo painel do Asaas";
   }
 }
 
@@ -71,7 +75,18 @@ function formatarDia(texto: string) {
 // Nome de cada campo na tela e como mostrar o valor dele.
 const campos: Record<string, { rotulo: string; formato?: (valor: unknown) => string }> = {
   nome: { rotulo: "Nome" },
+  data_nascimento: { rotulo: "Nascimento", formato: (v) => formatarDia(String(v)) },
+  cpf: { rotulo: "CPF", formato: (v) => formatarCpf(String(v)) },
+  email: { rotulo: "E-mail" },
+  endereco: { rotulo: "Endereço" },
+  bairro: { rotulo: "Bairro" },
+  cidade: { rotulo: "Cidade" },
+  uf: { rotulo: "UF" },
+  cep: { rotulo: "CEP", formato: (v) => formatarCep(String(v)) },
   responsavel: { rotulo: "Responsável" },
+  responsavel_cpf: { rotulo: "CPF do responsável", formato: (v) => formatarCpf(String(v)) },
+  responsavel_telefone: { rotulo: "Celular do responsável", formato: (v) => formatarWhatsapp(String(v)) },
+  restricao_medica: { rotulo: "Restrição médica" },
   professora: { rotulo: "Professora" },
   whatsapp: { rotulo: "WhatsApp", formato: (v) => formatarWhatsapp(String(v)) },
   dia_vencimento: { rotulo: "Dia do vencimento", formato: (v) => `dia ${v}` },
@@ -92,12 +107,18 @@ const campos: Record<string, { rotulo: string; formato?: (valor: unknown) => str
   conferido_em: { rotulo: "Conferido em", formato: (v) => formatarDataHora(new Date(String(v))) },
   desfeito_em: { rotulo: "Desfeito em", formato: (v) => formatarDataHora(new Date(String(v))) },
   motivo_desfeito: { rotulo: "Motivo" },
+  situacao: { rotulo: "Situação da cobrança", formato: (v) => String(v).replace("_", " ") },
+  pedida_por: { rotulo: "Pedida por" },
 };
 
-// Ids de quem registrou, conferiu ou desfez: o log já mostra quem fez a ação.
-const camposOcultos = new Set(["registrado_por", "conferido_por", "desfeito_por", "registrado_em"]);
+// Ids de quem registrou, conferiu ou desfez (o log já mostra quem fez a ação)
+// e os dados técnicos da cobrança do Asaas.
+const camposOcultos = new Set(["registrado_por", "conferido_por", "desfeito_por", "registrado_em", "asaas_id", "link"]);
 
-function formatarValor(campo: string, valor: unknown) {
+// `nomes`: id → nome da pessoa da equipe. A cobrança é gravada pelo "Sistema"
+// (chave secreta), e "Pedida por" mostra quem clicou no botão.
+function formatarValor(campo: string, valor: unknown, nomes: Record<string, string>) {
+  if (campo === "pedida_por") return valor ? (nomes[String(valor)] ?? "pessoa da equipe") : "rotina automática";
   if (valor === null || valor === undefined) return campo === "paga_em" ? "não pago" : "—";
   const formato = campos[campo]?.formato;
   return formato ? formato(valor) : String(valor);
@@ -110,14 +131,14 @@ const posicao = (campo: string) => (ordem.includes(campo) ? ordem.indexOf(campo)
 
 // Uma linha por campo. Na alteração, "Valor: R$ 340,00 → R$ 360,00"; na
 // inclusão só o valor novo, e na remoção só o antigo.
-export function descreverAlteracoes(acao: AcaoLog, alteracoes: Alteracoes | null): string[] {
+export function descreverAlteracoes(acao: AcaoLog, alteracoes: Alteracoes | null, nomes: Record<string, string> = {}): string[] {
   const entradas = Object.entries(alteracoes ?? {})
     .filter(([campo]) => !camposOcultos.has(campo))
     .sort(([a], [b]) => posicao(a) - posicao(b));
   return entradas.map(([campo, { antes, depois }]) => {
     const rotulo = campos[campo]?.rotulo ?? campo;
-    if (acao === "criou") return `${rotulo}: ${formatarValor(campo, depois)}`;
-    if (acao === "removeu") return `${rotulo}: ${formatarValor(campo, antes)}`;
-    return `${rotulo}: ${formatarValor(campo, antes)} → ${formatarValor(campo, depois)}`;
+    if (acao === "criou") return `${rotulo}: ${formatarValor(campo, depois, nomes)}`;
+    if (acao === "removeu") return `${rotulo}: ${formatarValor(campo, antes, nomes)}`;
+    return `${rotulo}: ${formatarValor(campo, antes, nomes)} → ${formatarValor(campo, depois, nomes)}`;
   });
 }

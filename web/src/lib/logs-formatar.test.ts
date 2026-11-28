@@ -121,3 +121,57 @@ test("troca de senha pela dona", () => {
   assert.equal(descreverAcao(registro({ acao: "trocou_senha", tabela: "equipe" })), "Trocou a senha");
   assert.equal(descreverAcao(registro({ acao: "confirmacao_errada", tabela: "equipe" })), "Errou a própria senha ao trocar uma senha");
 });
+
+test("pagamento em dobro pelo Asaas diz o que a dona precisa fazer", () => {
+  assert.equal(
+    descreverAcao(registro({ acao: "pagamento_em_dobro", tabela: "cobrancas" })),
+    "Pagamento em dobro pelo Asaas: devolver pelo painel do Asaas",
+  );
+});
+
+test("cobrança do Asaas criada e paga", () => {
+  assert.equal(descreverAcao(registro({ acao: "criou", tabela: "cobrancas" })), "Criou a cobrança");
+  assert.deepEqual(
+    descreverAlteracoes("criou", {
+      asaas_id: { antes: null, depois: "pay_123" },
+      valor: { antes: null, depois: 131.33 },
+      vencimento: { antes: null, depois: "2026-12-01" },
+      link: { antes: null, depois: "https://sandbox.asaas.com/i/123" },
+      situacao: { antes: null, depois: "aberta" },
+
+    }).map(reais),
+    [reais("Valor: R$ 131,33"), "Vencimento: 01/12/2026", "Situação da cobrança: aberta"],
+  );
+  assert.deepEqual(descreverAlteracoes("alterou", { situacao: { antes: "cancelamento_pendente", depois: "cancelada" } }), [
+    "Situação da cobrança: cancelamento pendente → cancelada",
+  ]);
+});
+
+test("campos da ficha cadastral com nome e formato", () => {
+  assert.deepEqual(
+    descreverAlteracoes("alterou", {
+      data_nascimento: { antes: null, depois: "2015-03-09" },
+      cpf: { antes: null, depois: "52998224725" },
+      responsavel_cpf: { antes: null, depois: "52998224725" },
+      responsavel_telefone: { antes: null, depois: "5511977771234" },
+      restricao_medica: { antes: null, depois: "Asma" },
+      cep: { antes: null, depois: "01310100" },
+    }),
+    [
+      "Nascimento: — → 09/03/2015",
+      "CPF: — → 529.982.247-25",
+      "CEP: — → 01310-100",
+      "CPF do responsável: — → 529.982.247-25",
+      "Celular do responsável: — → (11) 97777-1234",
+      "Restrição médica: — → Asma",
+    ],
+  );
+});
+
+test("quem pediu a cobrança aparece pelo nome; sem pessoa, foi a rotina automática", () => {
+  const id = "6f1c2d3e-0000-0000-0000-000000000000";
+  assert.deepEqual(descreverAlteracoes("criou", { pedida_por: { antes: null, depois: id } }, { [id]: "Recepção" }), [
+    "Pedida por: Recepção",
+  ]);
+  assert.deepEqual(descreverAlteracoes("criou", { pedida_por: { antes: null, depois: null } }), ["Pedida por: rotina automática"]);
+});
