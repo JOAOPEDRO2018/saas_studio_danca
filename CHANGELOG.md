@@ -16,6 +16,8 @@ A versão fica em `web/package.json`, aparece no rodapé do menu do sistema e é
 - Aba **Configurações** (só a dona): os logins da equipe com o e-mail de cada um, e **Trocar senha** de qualquer login, inclusive o da dona, confirmando com a senha dela. A senha nova vale na hora, e os aparelhos com a senha antiga saem do sistema.
 - O Log registra cada troca de senha (sem a senha) e as tentativas com a senha da dona errada.
 - A tela de acesso negado agora diz "Acesso encerrado" e oferece entrar de novo.
+- Ao entrar, o sistema carrega do zero. Antes, quem tinha a senha trocada e entrava de novo no mesmo navegador caía outra vez em "Acesso encerrado" no primeiro clique, porque o navegador guardava as telas da sessão antiga.
+- **Sair** encerra só o aparelho em que se clicou. Antes, sair no computador do balcão derrubava também a recepção logada no celular.
 - Para atualizar: rodar `supabase/06-configuracoes.sql` no SQL Editor do Supabase **antes** de publicar o código (o login passa a conferir se a sessão ainda existe; sem a função nova, ninguém entra).
 
 ## 0.8.0 (28/11/2026)

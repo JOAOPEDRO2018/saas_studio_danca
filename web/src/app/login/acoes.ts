@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { mensagemDeErroDoLogin } from "@/lib/login-erros";
 import { buscarMembro, supabaseAdmin, supabaseLogin } from "@/lib/supabase";
 
-export type EstadoLogin = { erro?: string; email?: string };
+// entrou: o formulário carrega o sistema do zero (ver formulario-login.tsx).
+export type EstadoLogin = { erro?: string; email?: string; entrou?: boolean };
 
 // Grava no log (supabase/04-logs.sql). Se falhar, só avisa no terminal do
 // servidor: um problema no log nunca impede alguém de entrar ou sair.
@@ -47,13 +48,16 @@ export async function entrar(_estado: EstadoLogin, formData: FormData): Promise<
   }
 
   await registrar(() => cliente.rpc("registrar_acesso", { p_acao: "entrou" }));
-  redirect("/");
+  return { entrou: true };
 }
 
 export async function sair() {
   const cliente = await supabaseLogin();
   // Grava antes de sair: depois do signOut o banco já não sabe quem é.
   await registrar(() => cliente.rpc("registrar_acesso", { p_acao: "saiu" }));
-  await cliente.auth.signOut();
+  // "local": sai só deste aparelho. O login é do cargo (a recepção pode estar
+  // aberta no balcão e no celular), e o padrão "global" derrubaria todos, até
+  // uma sessão que acabou de ser aberta com a senha nova.
+  await cliente.auth.signOut({ scope: "local" });
   redirect("/login");
 }

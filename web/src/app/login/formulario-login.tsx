@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { CampoSenha } from "@/components/campo-senha";
 import { estiloEntrada } from "@/components/formulario";
 import { entrar } from "./acoes";
@@ -9,6 +9,15 @@ import { entrar } from "./acoes";
 // Supabase (Authentication > Users).
 export function FormularioLogin({ aviso }: { aviso?: string }) {
   const [estado, acao, enviando] = useActionState(entrar, {});
+  const entrando = enviando || !!estado.entrou;
+
+  // Entrou: carrega o sistema do zero, como um F5, em vez de navegar por
+  // dentro. O navegador guarda as telas que o menu pré-carregou; se a sessão
+  // anterior acabou (senha trocada pela dona), essas telas guardam "vá para
+  // /sem-acesso", e o primeiro clique depois de entrar cairia lá de novo.
+  useEffect(() => {
+    if (estado.entrou) window.location.replace("/");
+  }, [estado.entrou]);
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4">
@@ -37,9 +46,9 @@ export function FormularioLogin({ aviso }: { aviso?: string }) {
         <label className="mb-1 block text-sm font-semibold" htmlFor="senha">Senha</label>
         <CampoSenha id="senha" name="senha" autoComplete="current-password" className="mb-6" />
 
-        <button type="submit" disabled={enviando}
+        <button type="submit" disabled={entrando}
           className="h-11 w-full rounded-lg bg-marca font-semibold text-white hover:bg-marca-escura disabled:opacity-60">
-          {enviando ? "Entrando…" : "Entrar"}
+          {entrando ? "Entrando…" : "Entrar"}
         </button>
       </form>
     </main>
