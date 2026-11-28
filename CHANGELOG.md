@@ -16,7 +16,7 @@ Primeira versão na internet.
 
 - O sistema está no ar na AWS (Amplify, região Ohio) e é publicado sozinho a cada envio para o GitHub.
 - "Hoje" segue sempre o horário de Brasília. Antes, das 21h à meia-noite, o servidor (em UTC) já considerava o dia seguinte: aulas de amanhã no Painel e mensalidade do dia marcada como atrasada.
-- Cancelar ou sair de um cadastro sem salvar descarta o que foi digitado. Antes, ao reabrir a aluna ou a turma, o rascunho aparecia como se fosse o dado salvo.
+- Cancelar ou sair de um cadastro sem salvar descarta o que foi digitado, e reabrir mostra sempre o que está no banco, mesmo que outra pessoa tenha mudado nesse meio-tempo. Antes, ao reabrir a aluna ou a turma, aparecia o rascunho ou o valor antigo, e salvar desfazia a mudança da outra pessoa.
 - Quando o banco está fora do ar, o login avisa "Não foi possível entrar agora" em vez de dizer que a senha está errada.
 - Versão do sistema no rodapé do menu.
 - Next.js atualizado para a 16.4.6, que corrige 7 falhas de segurança de gravidade moderada.

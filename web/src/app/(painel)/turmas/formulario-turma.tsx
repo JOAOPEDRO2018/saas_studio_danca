@@ -15,7 +15,7 @@ type Props = { turma?: Turma };
 // Sair da tela sem salvar descarta o que foi digitado (ver DescartaAoSair).
 export function FormularioTurma(props: Props) {
   return (
-    <DescartaAoSair>
+    <DescartaAoSair dados={props}>
       <Formulario {...props} />
     </DescartaAoSair>
   );

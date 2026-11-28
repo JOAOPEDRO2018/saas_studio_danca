@@ -44,13 +44,13 @@
 - Modificar: `web/src/lib/hoje.ts` (`return diaEmBrasilia(new Date())`).
 - Modificar: `web/src/lib/logs-formatar.ts` (usar `fusoDoStudio` em vez da constante própria).
 
-- [ ] **Passo 1: Testes**, com o servidor em UTC:
+- [x] **Passo 1: Testes**, com o servidor em UTC:
   - `diaEmBrasilia(new Date("2026-11-09T01:30:00Z"))` (22h30 de 08/11 em Brasília) → ano 2026, mês 10 (`getMonth`), dia 8, dia da semana 0 (domingo);
   - `diaEmBrasilia(new Date("2026-11-08T15:00:00Z"))` → dia 8;
   - `diaEmBrasilia(new Date("2026-12-01T02:00:00Z"))` (23h de 30/11) → mês 10, dia 30.
-- [ ] **Passo 2: `npm test`.** Esperado: FALHA, módulo inexistente.
-- [ ] **Passo 3: Implementar** com `Intl.DateTimeFormat(..., { timeZone: fusoDoStudio }).formatToParts`.
-- [ ] **Passo 4: `npm test`, `npx tsc --noEmit`, `npm run lint`.** Esperado: tudo passa.
+- [x] **Passo 2: `npm test`.** Esperado: FALHA, módulo inexistente.
+- [x] **Passo 3: Implementar** com `Intl.DateTimeFormat(..., { timeZone: fusoDoStudio }).formatToParts`.
+- [x] **Passo 4: `npm test`, `npx tsc --noEmit`, `npm run lint`.** Esperado: tudo passa.
 
 ### Tarefa 2: Configuração de build da Amplify
 
@@ -63,9 +63,9 @@
 - `artifacts`: `baseDirectory: .next`, `files: '**/*'`.
 - `cache`: `node_modules/**/*` e `.next/cache/**/*`.
 
-- [ ] **Passo 1: Escrever o `amplify.yml`.**
-- [ ] **Passo 2: Build de um clone limpo**, numa pasta temporária, sem o `.env.local`: `git clone`, `npm ci`, `npm run build`. Esperado: build passa (prova que o build não depende de nada fora do git e que as chaves só são lidas quando alguém acessa).
-- [ ] **Passo 3: Commit e push** da Tarefa 1 e do `amplify.yml` (`Etapa 7: amplify.yml e data de hoje no horário de Brasília`), conferindo antes que nenhuma chave vai junto.
+- [x] **Passo 1: Escrever o `amplify.yml`.**
+- [x] **Passo 2: Build de um clone limpo**, numa pasta temporária, sem o `.env.local`: `git clone`, `npm ci`, `npm run build`. Esperado: build passa (prova que o build não depende de nada fora do git e que as chaves só são lidas quando alguém acessa).
+- [x] **Passo 3: Commit e push** da Tarefa 1 e do `amplify.yml` (`Etapa 7: amplify.yml e data de hoje no horário de Brasília`), conferindo antes que nenhuma chave vai junto.
 
 ### Tarefa 3: Conta na AWS (você, com o meu passo a passo)
 
@@ -73,27 +73,27 @@ Reescrita em 17/11 para a nova experiência da AWS (sem usuário raiz nem IAM).
 
 - [x] **Passo 1: Criar a conta** (feito; suspensa pelo antifraude e liberada em 17/11).
 - [x] **Passo 2: MFA no AWS Builder ID** (aplicativo autenticador, TOTP; feito em 17/11).
-- [ ] **Passo 3: Conferir a conta** em settings.aws.com: plano (conferido em 17/11: **gratuito, US$ 100 de crédito, termina em 17/05/2027**) e, em Projeto → Informações adicionais, a região (esperado: `us-east-2`). Se o plano for o pago, configurar já o limite de gasto (Faturamento → Custo por projeto).
-- [ ] **Passo 4 (quando mudar para o plano pago, antes dos 6 meses):** limite de gasto e alerta no AWS Budgets. Decidir nessa hora o valor: o limite **pausa** o sistema inteiro quando atingido, então com o studio usando ele precisa ficar bem acima do gasto esperado.
+- [x] **Passo 3: Conferir a conta** em settings.aws.com: plano (conferido em 17/11: **gratuito, US$ 100 de crédito, termina em 17/05/2027**) e, em Projeto → Informações adicionais, a região (esperado: `us-east-2`). Se o plano for o pago, configurar já o limite de gasto (Faturamento → Custo por projeto).
+- [ ] **Passo 4 (pendente, antes de 17/05/2027; quando mudar para o plano pago, antes dos 6 meses):** limite de gasto e alerta no AWS Budgets. Decidir nessa hora o valor: o limite **pausa** o sistema inteiro quando atingido, então com o studio usando ele precisa ficar bem acima do gasto esperado.
 - **Não ativar** "recursos avançados" (irreversível).
 
 ### Tarefa 4: Criar o app na Amplify (você, com o meu passo a passo)
 
-- [ ] **Passo 1:** Amplify → "Create new app" → GitHub. Autorizar o app da Amplify **só no repositório** `saas_studio_danca`.
-- [ ] **Passo 2:** branch `main`; marcar **"My app is a monorepo"**, pasta `web`.
-- [ ] **Passo 3:** conferir que a Amplify leu o `amplify.yml` do repositório.
-- [ ] **Passo 4:** em "Environment variables", criar as três variáveis do Supabase, copiando os valores do seu `web/.env.local`. A `AMPLIFY_MONOREPO_APP_ROOT=web` a Amplify cria sozinha.
-- [ ] **Passo 5:** **não ativar** o firewall (WAF, US$ 15/mês), nem nada marcado como pago. "Save and deploy". Esperado: as fases Provision, Build e Deploy ficam verdes. Se alguma falhar, você copia o trecho vermelho do log e me manda.
+- [x] **Passo 1:** Amplify → "Create new app" → GitHub. Autorizar o app da Amplify **só no repositório** `saas_studio_danca`.
+- [x] **Passo 2:** branch `main`; marcar **"My app is a monorepo"**, pasta `web`.
+- [x] **Passo 3:** conferir que a Amplify leu o `amplify.yml` do repositório.
+- [x] **Passo 4:** em "Environment variables", criar as três variáveis do Supabase, copiando os valores do seu `web/.env.local`. A `AMPLIFY_MONOREPO_APP_ROOT=web` a Amplify cria sozinha.
+- [x] **Passo 5:** **não ativar** o firewall (WAF, US$ 15/mês), nem nada marcado como pago. "Save and deploy". Esperado: as fases Provision, Build e Deploy ficam verdes. Se alguma falhar, você copia o trecho vermelho do log e me manda.
 
 ### Tarefa 5: Conferir o sistema no ar
 
 **Critérios para a Amplify ser aprovada (todos):**
-- [ ] **Passo 1 (eu, pelo endereço público, sem senha):** `/login` responde 200; `/` sem login manda para `/login` (o `proxy.ts` funciona); os arquivos de estilo e script carregam.
-- [ ] **Passo 2 (você):** entrar como dona e abrir Painel, Alunas, Turmas, Mensalidades e Logs. Esperado: todas mostram os dados; nenhuma fica presa em "Carregando…".
-- [ ] **Passo 3 (você):** editar e salvar algo (por exemplo, o valor de uma aluna) e voltar ao valor antigo. Esperado: salva, e a aba Logs mostra as duas alterações com o seu nome e o horário de Brasília.
-- [ ] **Passo 4 (você):** sair; entrar com a senha errada uma vez. Esperado: mensagem de erro e o registro "Tentou entrar com senha errada" na aba Logs.
-- [ ] **Passo 5 (eu):** medir o tempo de resposta das páginas pelo endereço público, para registrar como referência (servidor em Ohio, banco em São Paulo).
-- [ ] **Passo 6 (você):** usar as telas por alguns minutos. Esperado: a velocidade é aceitável para a equipe. Se não for, avaliamos juntos (ex.: levar o Supabase para perto do servidor) antes da Etapa 12 (produção).
+- [x] **Passo 1 (eu, pelo endereço público, sem senha):** `/login` responde 200; `/` sem login manda para `/login` (o `proxy.ts` funciona); os arquivos de estilo e script carregam.
+- [x] **Passo 2 (você):** entrar como dona e abrir Painel, Alunas, Turmas, Mensalidades e Logs. Esperado: todas mostram os dados; nenhuma fica presa em "Carregando…".
+- [x] **Passo 3 (você):** editar e salvar algo (por exemplo, o valor de uma aluna) e voltar ao valor antigo. Esperado: salva, e a aba Logs mostra as duas alterações com o seu nome e o horário de Brasília.
+- [x] **Passo 4 (você):** sair; entrar com a senha errada uma vez. Esperado: mensagem de erro e o registro "Tentou entrar com senha errada" na aba Logs.
+- [x] **Passo 5 (eu):** medir o tempo de resposta das páginas pelo endereço público, para registrar como referência (servidor em Ohio, banco em São Paulo).
+- [x] **Passo 6 (você):** usar as telas por alguns minutos. Esperado: a velocidade é aceitável para a equipe. Se não for, avaliamos juntos (ex.: levar o Supabase para perto do servidor) antes da Etapa 12 (produção).
 
 **Se algum critério falhar:** investigo a causa antes de mexer em qualquer coisa. Se a causa for a Amplify não suportar o que o sistema usa, paramos e escrevo o plano B (Vercel). O app na Amplify pode ser apagado sem custo.
 
@@ -103,6 +103,6 @@ Reescrita em 17/11 para a nova experiência da AWS (sem usuário raiz nem IAM).
 - Modificar: `web/README.md` (seção "Publicar na AWS": como o deploy funciona, onde ficam as variáveis, como ver os logs de build, como trocar uma chave).
 - Modificar: `docs/plano.md` (Etapa 7 → feito; endereço e região registrados; decisão da Amplify).
 
-- [ ] **Passo 1: `npm test` e `npm run build`** (com o servidor de desenvolvimento parado).
-- [ ] **Passo 2: Conferir que nenhuma chave vai junto.**
-- [ ] **Passo 3: Commit e push** (`Etapa 7: primeiro deploy na AWS Amplify`). Esse push também dispara um novo deploy, que confere o publicar automático.
+- [x] **Passo 1: `npm test` e `npm run build`** (com o servidor de desenvolvimento parado).
+- [x] **Passo 2: Conferir que nenhuma chave vai junto.**
+- [x] **Passo 3: Commit e push** (`Etapa 7: primeiro deploy na AWS Amplify`). Esse push também dispara um novo deploy, que confere o publicar automático.

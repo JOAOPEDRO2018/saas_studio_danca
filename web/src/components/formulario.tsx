@@ -8,13 +8,17 @@ import { useFormStatus } from "react-dom";
 // (<Activity> do React) e a mostra de novo como estava, com o que foi digitado.
 // Num formulário isso é errado: "Cancelar" tem que descartar o rascunho, e
 // reabrir tem que mostrar o que está no banco (senão quem salvar depois
-// desfaz, sem ver, uma mudança feita por outra pessoa). Ao esconder, a key
-// muda e o formulário é recriado do zero, com os dados atuais.
+// desfaz, sem ver, uma mudança feita por outra pessoa). Por isso o formulário
+// é recriado do zero em dois casos:
+//   - quando a tela é escondida (a versão muda), o que descarta o rascunho;
+//   - quando os dados mudam (`dados` entra na key). Campos com defaultValue
+//     só leem o valor ao nascer: ao reabrir a tela, os dados novos chegam ao
+//     formulário já existente e o campo continuaria mostrando o valor velho.
 // Ver node_modules/next/dist/docs/01-app/02-guides/preserving-ui-state.md
-export function DescartaAoSair({ children }: { children: React.ReactNode }) {
+export function DescartaAoSair({ dados, children }: { dados: unknown; children: React.ReactNode }) {
   const [versao, setVersao] = useState(0);
   useLayoutEffect(() => () => setVersao((v) => v + 1), []);
-  return <Fragment key={versao}>{children}</Fragment>;
+  return <Fragment key={`${versao}|${JSON.stringify(dados)}`}>{children}</Fragment>;
 }
 
 export const estiloEntrada =

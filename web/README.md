@@ -78,6 +78,7 @@ O sistema roda na **AWS Amplify Hosting**, no projeto "Blank Slate" da conta AWS
 - **Logs de build:** no console da Amplify, clique no deploy e abra a fase que falhou. Se faltar uma chave, o build para com "Falta a variavel X no console da Amplify".
 - **Logs do servidor** (erros com o sistema já no ar): CloudWatch, pelo link **Hosting > Monitoring** da Amplify.
 - **Não ative** o firewall (WAF, US$ 15/mês) nem "recursos avançados" da conta (irreversível).
+- **Velocidade (medida em 27/11/2026, servidor em Ohio e banco em São Paulo):** com o servidor ativo, as telas com dados abrem em 0,9 a 1,5 s (Painel 0,9 s, Mensalidades 1,1 s, Alunas 1,3 s). O primeiro acesso depois de um tempo parado leva uns 4,5 s, porque o servidor precisa "acordar". É a referência para decidir, antes da produção, se vale aproximar o banco do servidor.
 - **Supabase pausado:** no plano gratuito, o Supabase pausa o projeto depois de 7 dias sem uso. O login passa a dizer "Não foi possível entrar agora". Para resolver, restaure o projeto no painel do Supabase.
 
 ## Versões
