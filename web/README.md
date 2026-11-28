@@ -11,11 +11,13 @@
 | `node --env-file=.env.local scripts/verificar-logs.ts` | Confere no banco as regras dos logs (grava registros de teste no log) |
 | `node --env-file=.env.local scripts/verificar-mensalidades.ts` | Confere no banco a geração das mensalidades e as travas das baixas (cria e apaga os próprios dados de teste) |
 | `node --env-file=.env.local scripts/verificar-configuracoes.ts` | Confere no banco a lista dos logins, o log da troca de senha e o fim das sessões (cria e apaga dois logins de teste) |
+| `node --env-file=.env.local scripts/verificar-asaas.ts` | Confere no **sandbox** do Asaas e no banco a geração, o cancelamento e o aviso de pagamento das cobranças (precisa do `npm run dev` na porta 3010; cria e apaga os próprios dados de teste) |
+| `node --env-file=.env.local scripts/completar-demo.ts` | Completa a ficha das 8 alunas de demonstração com nascimento e CPFs fictícios |
 
 ## Configurar o Supabase (uma vez)
 
 1. Crie uma conta em https://supabase.com e um projeto novo (região **South America (São Paulo)**). Guarde a senha do banco.
-2. No **SQL Editor**, rode na ordem os arquivos de `../supabase/`: `01-tabelas.sql`, `02-dados-exemplo.sql`, `03-login.sql`, `04-logs.sql`, `05-mensalidades.sql` e `06-configuracoes.sql`. Depois, para conferir as travas por perfil, rode `testes/05-travas.sql`: ele termina sempre com um "erro" de propósito, cuja mensagem é o relatório (procure `0 falha(s)`).
+2. No **SQL Editor**, rode na ordem os arquivos de `../supabase/`: `01-tabelas.sql`, `02-dados-exemplo.sql`, `03-login.sql`, `04-logs.sql`, `05-mensalidades.sql`, `06-configuracoes.sql` e `07-asaas.sql`. Depois, para conferir as travas por perfil, rode `testes/05-travas.sql`: ele termina sempre com um "erro" de propósito, cuja mensagem é o relatório (procure `0 falha(s)`).
 3. Em **Authentication > Sign In / Providers**, desligue **Allow new users to sign up**. Os acessos da equipe são criados só por você.
 4. Em **Authentication > Users > Add user > Create new user**, crie o acesso de cada pessoa da equipe (e-mail e senha, com **Auto Confirm User** marcado). Depois, no SQL Editor, diga quem é quem (perfil `dona` ou `recepcao`):
    ```sql
@@ -27,6 +29,7 @@
    - `SUPABASE_URL`: em **Project Settings > Data API**, o campo *Project URL*, sem `/rest/v1` no final.
    - `SUPABASE_PUBLISHABLE_KEY`: em **Project Settings > API Keys**, a chave *Publishable* (começa com `sb_publishable_`).
    - `SUPABASE_SECRET_KEY`: na mesma tela, uma chave *Secret* (começa com `sb_secret_`).
+   - As três do Asaas: ver a seção "Asaas (sandbox)".
 6. Rode `npm run dev` e entre com um dos acessos criados no passo 4.
 
 ## Onde fica cada coisa
@@ -70,6 +73,33 @@ Ninguém altera nem apaga um registro com menos de 1 ano, nem com a chave secret
 - **Travas contra desvio:** cada foto pertence a uma baixa só (o nome do arquivo leva o id da baixa) e não pode ser vazia; a data do pagamento não pode ser futura; o "cobrar desde" da aluna é definido pelo banco, não pela tela; ninguém da equipe apaga aluna, e o banco recusa apagar aluna que tem mensalidade. Na Conferência, cada baixa mostra o valor devido (com a multa, se paga depois do vencimento) ao lado do recebido, e destaca valor a menos, multa não cobrada e pagamento registrado mais de 3 dias depois da data informada.
 - **Foto sem baixa:** se a foto sobe e a gravação da baixa falha logo depois (raro), a foto fica no balde sem uso. Não atrapalha nada, e ninguém apaga foto pelo sistema.
 
+## Asaas (sandbox)
+
+A cobrança das mensalidades atrasadas é um boleto com Pix do Asaas. Nesta etapa, tudo roda no **sandbox** (ambiente de testes, sem dinheiro de verdade).
+
+**Configurar (uma vez):**
+
+1. Crie a conta em https://sandbox.asaas.com e gere a chave de API (menu do usuário > Integrações). **Não marque** a permissão de saque via API: o sistema só cria e cancela cobranças. Não configure multa nem juros padrão na conta (a multa de 2% já vai no valor).
+2. Cadastre uma **chave Pix** na conta do sandbox (a chave aleatória serve). Sem ela, a fatura sai só com o boleto, sem o QR Code do Pix.
+3. Invente a **senha do aviso**: de 32 a 255 caracteres, sem espaço.
+4. No `web/.env.local`:
+   - `ASAAS_URL=https://api-sandbox.asaas.com/v3`
+   - `ASAAS_API_KEY=\$aact_...`, com uma **barra invertida antes do `$`**. O Next troca `$alguma_coisa` do `.env` pelo valor de outra variável (vazio) e a chave chegaria cortada. Se isso acontecer, o sistema avisa "A chave do Asaas chegou cortada".
+   - `ASAAS_WEBHOOK_TOKEN=` a senha do aviso.
+5. No console da Amplify, as mesmas três variáveis, com a chave **sem** a barra (o `amplify.yml` cuida do `$`).
+6. Rode `supabase/07-asaas.sql` antes de publicar.
+7. Depois de publicar, cadastre o webhook no painel do sandbox (Integrações > Webhooks): endereço `https://main.d1q0s564s42n9c.amplifyapp.com/api/asaas/aviso`, a senha do aviso no campo de token de autenticação e os eventos de cobrança. O aviso só chega no sistema publicado, não no computador.
+
+**Como funciona:**
+
+- **Quem paga:** menor de 18 anos, o responsável; maior, a própria aluna (`quemPaga` em `src/lib/cobranca.ts`). Um cliente do Asaas por CPF (`clientes_asaas`), com as notificações do Asaas desligadas: o aviso ao responsável é pelo WhatsApp do studio.
+- **Gerar:** botão **Gerar cobrança** (qualquer atrasada) ou **Gerar cobranças atrasadas** (as que venceram nos últimos 30 dias), na tela Mensalidades. Valor com a multa de 2%, vencimento em 3 dias. As duas usam `gerarCobrancas` (`src/lib/gerar-cobrancas.ts`), a mesma função que a rotina diária da Etapa 10 vai chamar. No máximo uma cobrança viva por mensalidade (índice `cobrancas_uma_aberta`); se uma tentativa cair no meio, a próxima acha a cobrança no Asaas pela referência (o id da mensalidade).
+- **Aviso de pagamento:** `src/app/api/asaas/aviso/route.ts` confere a senha (senão 401) e chama `registrar_pagamento_asaas` (`07-asaas.sql`), que dá a baixa "Asaas", ignora aviso repetido ou registra no Log o **pagamento em dobro** (mensalidade que já tinha baixa: a dona devolve pelo painel do Asaas). Responde 200 a todo aviso aceito, porque o Asaas pausa a fila depois de 15 falhas. Esse endereço fica fora do login no `proxy.ts`.
+- **Baixa manual com cobrança aberta:** a cobrança é cancelada no Asaas. Se o Asaas não responder, ela fica "cancelamento pendente" e é tentada de novo a cada **Gerar cobranças atrasadas**.
+- **Baixa do Asaas** não pode ser desfeita pelo sistema; estorno é pelo painel do Asaas.
+- **Simular um pagamento no sandbox:** na cobrança, "Confirmar recebimento em dinheiro". Em produção, recebido em dinheiro **não** dá baixa (o que é recebido no studio tem baixa manual com foto); no sandbox é aceito porque é o único jeito de simular.
+- **Produção (Etapa 12):** a conta real do Asaas é aberta no nome da dona do studio (é para ela que o dinheiro vai), e só mudam `ASAAS_URL` (`https://api.asaas.com/v3`) e `ASAAS_API_KEY`.
+
 ## Configurações (só a dona)
 
 - Lista os logins da equipe com o e-mail de cada um (função `logins_da_equipe()`, `06-configuracoes.sql`). A senha não pode ser vista, só trocada.
@@ -94,8 +124,8 @@ O servidor da AWS roda em UTC (3 horas à frente de Brasília). Toda lógica de 
 
 O sistema roda na **AWS Amplify Hosting**, no projeto "Blank Slate" da conta AWS (nova experiência da AWS, região **Ohio, `us-east-2`**, fixa pelo país do cadastro). Endereço: https://main.d1q0s564s42n9c.amplifyapp.com
 
-- **Como publica:** a cada push na branch `main`, a Amplify baixa o repositório e segue a receita do `../amplify.yml`: Node 22, `npm ci`, confere se as chaves do Supabase existem, grava as chaves no `.env.production` e roda `npm run build`. Leva uns 5 minutos.
-- **Chaves:** ficam no console da Amplify, em **Hosting > Environment variables**: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `SUPABASE_SECRET_KEY`, sem aspas. A `AMPLIFY_MONOREPO_APP_ROOT=web` a Amplify cria sozinha. Para trocar uma chave: mude o valor lá e faça um novo deploy (**Redeploy this version**), porque o valor é gravado na hora do build.
+- **Como publica:** a cada push na branch `main`, a Amplify baixa o repositório e segue a receita do `../amplify.yml`: Node 22, `npm ci`, confere se as chaves do Supabase e do Asaas existem, grava as chaves no `.env.production` e roda `npm run build`. Leva uns 5 minutos.
+- **Chaves:** ficam no console da Amplify, em **Hosting > Environment variables**: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `ASAAS_URL`, `ASAAS_API_KEY` (sem a barra antes do `$`) e `ASAAS_WEBHOOK_TOKEN`, sem aspas. A `AMPLIFY_MONOREPO_APP_ROOT=web` a Amplify cria sozinha. Para trocar uma chave: mude o valor lá e faça um novo deploy (**Redeploy this version**), porque o valor é gravado na hora do build.
 - **Logs de build:** no console da Amplify, clique no deploy e abra a fase que falhou. Se faltar uma chave, o build para com "Falta a variavel X no console da Amplify".
 - **Logs do servidor** (erros com o sistema já no ar): CloudWatch, pelo link **Hosting > Monitoring** da Amplify.
 - **Não ative** o firewall (WAF, US$ 15/mês) nem "recursos avançados" da conta (irreversível).

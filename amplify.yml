@@ -15,13 +15,18 @@ applications:
             - npm ci
         build:
           commands:
-            # Confere só os NOMES das chaves do Supabase cadastradas no console
-            # da Amplify; os valores nunca aparecem no log.
-            - 'for v in SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY; do if [ -z "$(printenv $v)" ]; then echo "Falta a variavel $v no console da Amplify"; exit 1; fi; done'
+            # Confere só os NOMES das chaves do Supabase e do Asaas cadastradas
+            # no console da Amplify; os valores nunca aparecem no log.
+            - 'for v in SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY ASAAS_URL ASAAS_API_KEY ASAAS_WEBHOOK_TOKEN; do if [ -z "$(printenv $v)" ]; then echo "Falta a variavel $v no console da Amplify"; exit 1; fi; done'
             # A Amplify não repassa as variáveis do console ao servidor do
             # Next.js. Gravá-las no .env.production (que nunca vai para o git)
             # faz o sistema enxergá-las quando alguém acessa.
             - env | grep -E '^SUPABASE_(URL|PUBLISHABLE_KEY|SECRET_KEY)=' >> .env.production
+            # A chave do Asaas começa com "$aact_", e o Next troca "$..." do
+            # .env pelo valor de outra variável (vazio), cortando a chave. O
+            # sed põe uma barra antes de cada "$" ("\$aact_..."), e o Next lê
+            # o valor inteiro, já sem a barra.
+            - env | grep -E '^ASAAS_(URL|API_KEY|WEBHOOK_TOKEN)=' | sed 's/\$/\\$/g' >> .env.production
             - npm run build
       artifacts:
         baseDirectory: .next

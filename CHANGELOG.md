@@ -10,6 +10,16 @@ Enquanto o sistema está em construção, a versão começa com **0** e o númer
 
 A versão fica em `web/package.json`, aparece no rodapé do menu do sistema e é marcada no git com uma tag (`v0.7.0`). Para publicar uma versão nova: atualizar o `package.json`, escrever aqui o que mudou, fazer o commit e criar a tag (`git tag -a v0.8.0 -m "..."` e `git push --tags`).
 
+## 0.9.0 (28/11/2026)
+
+- **Ficha cadastral completa** da aluna, em blocos: Aluna (nascimento, CPF, e-mail), Endereço, Responsável (aparece para menor de idade), Saúde (restrição médica) e Turmas e cobrança. Cadastro novo exige a data de nascimento e os dados de quem paga; as alunas antigas continuam editáveis e mostram o que falta para gerar a cobrança.
+- **Cobrança pelo Asaas** (por enquanto no ambiente de testes): na tela Mensalidades, **Gerar cobrança** numa mensalidade atrasada cria um boleto com Pix, com a multa de 2% e vencimento em 3 dias, e **Copiar link** copia o endereço da fatura para mandar pelo WhatsApp. **Gerar cobranças atrasadas** gera de uma vez as que venceram nos últimos 30 dias.
+- Quem paga é o responsável, para aluna menor de 18 anos, ou a própria aluna.
+- **Baixa automática:** quando o Asaas avisa que a cobrança foi paga, a mensalidade fica paga sozinha, com baixa "Asaas" no Log. Aviso repetido não duplica nada, e pagamento de mensalidade que já estava paga fica no Log como "pagamento em dobro", para a dona devolver.
+- Dar baixa manual numa mensalidade com cobrança aberta cancela a cobrança no Asaas.
+- Uma baixa do Asaas não pode ser desfeita pelo sistema.
+- Para atualizar: rodar `supabase/07-asaas.sql` no SQL Editor do Supabase **antes** de publicar, e cadastrar `ASAAS_URL`, `ASAAS_API_KEY` e `ASAAS_WEBHOOK_TOKEN` no console da Amplify (sem elas, o build para). Passo a passo em `web/README.md`, seção "Asaas (sandbox)".
+
 ## 0.8.1 (28/11/2026)
 
 - Botão de olho nos campos de senha, para conferir o que foi digitado.
