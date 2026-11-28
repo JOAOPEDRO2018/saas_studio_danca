@@ -1,5 +1,6 @@
--- Teste das travas da Etapa 8 por perfil (recepção x dona). Rode no SQL
--- Editor do Supabase DEPOIS do 05-mensalidades.sql e do 06-configuracoes.sql.
+-- Teste das travas das Etapas 8 e 9 por perfil (recepção x dona). Rode no SQL
+-- Editor do Supabase DEPOIS do 05-mensalidades.sql, do 06-configuracoes.sql
+-- e do 07-asaas.sql.
 --
 -- O teste cria uma dona e uma recepção de mentira, uma aluna, uma mensalidade
 -- e uma foto falsa, e faz o banco agir como cada uma delas: o mesmo
@@ -25,6 +26,8 @@ declare
   v_pag uuid := gen_random_uuid();          -- id da baixa certa: vai no nome da foto
   v_foto text := 'teste-travas/' || v_pag || '.jpg';
   v_outra uuid;
+  v_cob uuid;
+  v_pag_asaas uuid := gen_random_uuid();
   v_rel text := '';
   v_n integer;
   v_certo boolean;
@@ -175,6 +178,68 @@ begin
 
   select paga_em::text into v_valor from public.mensalidades where id = v_mens;
   v_rel := v_rel || public.teste_travas_linha(v_valor is null, 'baixa desfeita: a mensalidade volta a não estar paga');
+
+  ---------------------------------------------------------------- Asaas (07-asaas.sql)
+  -- Como administrador: uma cobrança, um cliente do Asaas e uma baixa do
+  -- Asaas de mentira (a mensalidade ficou sem baixa valendo logo acima).
+  perform set_config('role', 'postgres', true);
+  insert into public.cobrancas (mensalidade_id, asaas_id, valor, vencimento, link)
+  values (v_mens, 'pay_teste_travas_1', 122.40, public.hoje_no_studio() + 3, 'https://exemplo.invalid/fatura')
+  returning id into v_cob;
+  insert into public.clientes_asaas (cpf, asaas_id) values ('52998224725', 'cus_teste_travas')
+  on conflict do nothing;
+  insert into public.pagamentos (id, mensalidade_id, forma, valor_recebido, pago_em)
+  values (v_pag_asaas, v_mens, 'asaas', 122.40, public.hoje_no_studio());
+
+  begin
+    insert into public.cobrancas (mensalidade_id, asaas_id, valor, vencimento, link)
+    values (v_mens, 'pay_teste_travas_2', 122.40, public.hoje_no_studio() + 3, 'https://exemplo.invalid/fatura2');
+    v_certo := false;
+  exception when unique_violation then v_certo := true;
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'não existem duas cobranças abertas para a mesma mensalidade');
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_recepcao, 'role', 'authenticated', 'session_id', v_sessao_recepcao)::text, true);
+  perform set_config('role', 'authenticated', true);
+
+  begin
+    insert into public.cobrancas (mensalidade_id, asaas_id, valor, vencimento, link)
+    values (v_mens, 'pay_teste_travas_3', 1, public.hoje_no_studio(), 'https://exemplo.invalid');
+    v_certo := false;
+  exception when others then v_certo := true;
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'recepção não grava cobrança (só o servidor grava)');
+
+  select count(*) into v_n from public.cobrancas where id = v_cob;
+  v_rel := v_rel || public.teste_travas_linha(v_n = 1, 'recepção vê as cobranças');
+
+  select count(*) into v_n from public.clientes_asaas;
+  v_rel := v_rel || public.teste_travas_linha(v_n = 0, 'recepção não vê os clientes do Asaas (CPF de quem paga)');
+
+  begin
+    perform public.registrar_pagamento_asaas('pay_teste_travas_1', 122.40, public.hoje_no_studio());
+    v_certo := false;
+  exception when others then v_certo := true;
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'equipe logada não registra pagamento do Asaas (só o aviso do Asaas)');
+
+  perform set_config('request.jwt.claims', json_build_object('sub', v_dona, 'role', 'authenticated', 'session_id', v_sessao_dona)::text, true);
+
+  begin
+    update public.cobrancas set situacao = 'cancelada' where id = v_cob;
+    get diagnostics v_n = row_count;
+    v_certo := v_n = 0;
+  exception when others then v_certo := true;
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'dona não altera cobrança');
+
+  v_valor := null;
+  begin
+    update public.pagamentos set desfeito_em = now(), motivo_desfeito = 'Teste' where id = v_pag_asaas;
+    v_certo := false;
+  exception when others then v_valor := sqlerrm; v_certo := v_valor like '%Asaas%';
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'dona não desfaz uma baixa do Asaas' || coalesce(' (' || v_valor || ')', ''));
 
   ---------------------------------------------------------------- administrador
   perform set_config('role', 'postgres', true);
