@@ -29,7 +29,7 @@ export async function entrar(_estado: EstadoLogin, formData: FormData): Promise<
   if (!email || !senha) return { erro: "Informe o e-mail e a senha.", email };
 
   const cliente = await supabaseLogin();
-  const { data, error } = await cliente.auth.signInWithPassword({ email, password: senha });
+  const { error } = await cliente.auth.signInWithPassword({ email, password: senha });
   if (error) {
     // Outros erros (Supabase fora do ar, muitas tentativas seguidas) não são
     // senha errada: não vão para o log de atividades, só para o log do
@@ -40,7 +40,7 @@ export async function entrar(_estado: EstadoLogin, formData: FormData): Promise<
   }
 
   // Login certo, mas fora da tabela equipe: não deixa entrar.
-  if (!(await buscarMembro(cliente, data.user.id))) {
+  if (!(await buscarMembro(cliente))) {
     await registrarTentativa("sem_acesso", email);
     await cliente.auth.signOut();
     return { erro: "Este e-mail ainda não tem acesso liberado. Fale com a dona do studio.", email };

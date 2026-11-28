@@ -4,7 +4,9 @@ import { formatarMoeda, formatarWhatsapp, nomesDias } from "./formatar.ts";
 import { fusoDoStudio } from "./fuso.ts";
 import { rotuloDaForma, type FormaPagamento } from "./mensalidades.ts";
 
-export type AcaoLog = "criou" | "alterou" | "removeu" | "entrou" | "saiu" | "senha_errada" | "sem_acesso";
+export type AcaoLog =
+  | "criou" | "alterou" | "removeu" | "entrou" | "saiu" | "senha_errada" | "sem_acesso"
+  | "trocou_senha" | "confirmacao_errada"; // troca de senha pela dona (supabase/06-configuracoes.sql)
 
 export type Alteracoes = Record<string, { antes: unknown; depois: unknown }>;
 
@@ -53,6 +55,10 @@ export function descreverAcao(registro: RegistroLog) {
       return "Tentou entrar com senha errada";
     case "sem_acesso":
       return "Tentou entrar sem acesso liberado";
+    case "trocou_senha":
+      return "Trocou a senha";
+    case "confirmacao_errada":
+      return "Errou a própria senha ao trocar uma senha";
   }
 }
 

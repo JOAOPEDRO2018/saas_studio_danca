@@ -116,3 +116,8 @@ test("baixa conferida e desfeita", () => {
     ["Desfeito em: — → 28/11/2026 14:05", "Motivo: — → Aluna errada"],
   );
 });
+
+test("troca de senha pela dona", () => {
+  assert.equal(descreverAcao(registro({ acao: "trocou_senha", tabela: "equipe" })), "Trocou a senha");
+  assert.equal(descreverAcao(registro({ acao: "confirmacao_errada", tabela: "equipe" })), "Errou a própria senha ao trocar uma senha");
+});

@@ -1,5 +1,5 @@
 -- Teste das travas da Etapa 8 por perfil (recepção x dona). Rode no SQL
--- Editor do Supabase DEPOIS do 05-mensalidades.sql.
+-- Editor do Supabase DEPOIS do 05-mensalidades.sql e do 06-configuracoes.sql.
 --
 -- O teste cria uma dona e uma recepção de mentira, uma aluna, uma mensalidade
 -- e uma foto falsa, e faz o banco agir como cada uma delas: o mesmo
@@ -16,6 +16,10 @@ do $$
 declare
   v_dona uuid := gen_random_uuid();
   v_recepcao uuid := gen_random_uuid();
+  -- Sessões de mentira: desde o 06-configuracoes.sql, o crachá só vale se a
+  -- sessão dele existir em auth.sessions.
+  v_sessao_dona uuid := gen_random_uuid();
+  v_sessao_recepcao uuid := gen_random_uuid();
   v_aluna uuid;
   v_mens uuid;
   v_pag uuid := gen_random_uuid();          -- id da baixa certa: vai no nome da foto
@@ -37,6 +41,7 @@ begin
   values (v_dona, 'dona.teste.travas@exemplo.invalid'), (v_recepcao, 'recepcao.teste.travas@exemplo.invalid');
   insert into public.equipe (user_id, nome, perfil)
   values (v_dona, 'Dona (teste)', 'dona'), (v_recepcao, 'Recepção (teste)', 'recepcao');
+  insert into auth.sessions (id, user_id) values (v_sessao_dona, v_dona), (v_sessao_recepcao, v_recepcao);
   insert into public.alunas (nome, whatsapp, dia_vencimento, valor_mensalidade)
   values ('Aluna teste travas', '5511900000000', 10, 120) returning id into v_aluna;
   insert into public.mensalidades (aluna_id, referencia, vencimento, valor)
@@ -44,7 +49,7 @@ begin
   insert into storage.objects (bucket_id, name, metadata) values ('comprovantes', v_foto, '{"size": 1000}');
 
   ---------------------------------------------------------------- recepção
-  perform set_config('request.jwt.claims', json_build_object('sub', v_recepcao, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_recepcao, 'role', 'authenticated', 'session_id', v_sessao_recepcao)::text, true);
   perform set_config('role', 'authenticated', true);
 
   update public.mensalidades set paga_em = '2026-01-10' where id = v_mens;
@@ -146,7 +151,7 @@ begin
   v_rel := v_rel || public.teste_travas_linha(v_n = 0, 'recepção não vê o cadastro das outras pessoas da equipe');
 
   ---------------------------------------------------------------- dona
-  perform set_config('request.jwt.claims', json_build_object('sub', v_dona, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_dona, 'role', 'authenticated', 'session_id', v_sessao_dona)::text, true);
 
   select nome into v_valor from public.equipe where user_id = v_recepcao;
   v_rel := v_rel || public.teste_travas_linha(v_valor = 'Recepção (teste)', 'dona vê o nome de quem deu a baixa');
@@ -176,10 +181,19 @@ begin
 
   -- Recepção desligada da equipe (ativa = false) perde o acesso.
   update public.equipe set ativa = false where user_id = v_recepcao;
-  perform set_config('request.jwt.claims', json_build_object('sub', v_recepcao, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_recepcao, 'role', 'authenticated', 'session_id', v_sessao_recepcao)::text, true);
   perform set_config('role', 'authenticated', true);
   select count(*) into v_n from public.mensalidades;
   v_rel := v_rel || public.teste_travas_linha(v_n = 0, 'recepção desligada da equipe não vê mais nada');
+  perform set_config('role', 'postgres', true);
+
+  -- Senha trocada: a sessão da dona é apagada (06-configuracoes.sql) e o
+  -- crachá que ela ainda tem deixa de valer na hora.
+  delete from auth.sessions where id = v_sessao_dona;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_dona, 'role', 'authenticated', 'session_id', v_sessao_dona)::text, true);
+  perform set_config('role', 'authenticated', true);
+  select count(*) into v_n from public.mensalidades;
+  v_rel := v_rel || public.teste_travas_linha(v_n = 0, 'crachá de uma sessão encerrada (senha trocada) não vê mais nada');
   perform set_config('role', 'postgres', true);
 
   v_rel := v_rel || public.teste_travas_linha(

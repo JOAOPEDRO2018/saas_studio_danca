@@ -40,7 +40,7 @@ const sessaoDaEquipe = cache(async () => {
   });
   const { data } = await cliente.auth.getClaims();
   if (!data?.claims) redirect("/login");
-  const membro = await buscarMembro(cliente, data.claims.sub);
+  const membro = await buscarMembro(cliente);
   if (!membro) redirect("/sem-acesso");
   return { cliente, membro };
 });
@@ -53,14 +53,14 @@ export async function membroAtual(): Promise<MembroDaEquipe> {
   return (await sessaoDaEquipe()).membro;
 }
 
-export async function buscarMembro(
-  cliente: ReturnType<typeof createServerClient>,
-  userId: string,
-): Promise<MembroDaEquipe | null> {
-  // Pessoa desligada da equipe (ativa = false, ver supabase/05-mensalidades.sql)
-  // conta como fora da equipe.
-  const { data } = await cliente.from("equipe").select("nome, perfil, ativa").eq("user_id", userId).maybeSingle();
-  return data?.ativa ? { nome: data.nome, perfil: data.perfil } : null;
+// Quem é a pessoa do crachá. Fica de fora quem não está na equipe, quem foi
+// desligado (ativa = false) e quem teve a sessão encerrada por uma troca de
+// senha: a função membro_da_sessao (supabase/06-configuracoes.sql) confere
+// as três coisas no banco.
+export async function buscarMembro(cliente: ReturnType<typeof createServerClient>): Promise<MembroDaEquipe | null> {
+  const { data } = await cliente.rpc("membro_da_sessao").maybeSingle();
+  const membro = data as { nome: string; perfil: Perfil } | null;
+  return membro ? { nome: membro.nome, perfil: membro.perfil } : null;
 }
 
 // Cliente sem login, só para entrar e sair (login/acoes.ts).
