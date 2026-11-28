@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { DescartaAoSair } from "@/components/formulario";
 import { Cabecalho, Cartao, Carregando, SeloStatus, Tabela } from "@/components/ui";
-import { listarMensalidades } from "@/lib/dados";
-import { envioCobranca, rotuloDaForma, statusDa, taxaMulta, valorComMulta, type StatusMensalidade } from "@/lib/mensalidades";
+import { quemPaga } from "@/lib/cobranca";
+import { listarMensalidades, type Mensalidade } from "@/lib/dados";
+import { rotuloDaForma, statusDa, taxaMulta, valorComMulta, type StatusMensalidade } from "@/lib/mensalidades";
 import { formatarData, formatarMoeda, formatarReferencia } from "@/lib/formatar";
 import { hoje as dataDeHoje } from "@/lib/hoje";
+import { BotaoCopiarLink, BotaoGerarAtrasadas, BotaoGerarCobranca } from "./botoes-cobranca";
 
 export const metadata: Metadata = { title: "Mensalidades" };
 
@@ -23,7 +26,7 @@ async function ListaMensalidades({ searchParams }: { searchParams: PageProps<"/m
 
   // A lista já vem do banco ordenada do vencimento mais recente para o mais antigo.
   const mensalidades = todas
-    .map((m) => ({ ...m, status: statusDa(m, hoje), envio: envioCobranca(m, hoje), comMulta: valorComMulta(m, hoje) }))
+    .map((m) => ({ ...m, status: statusDa(m, hoje), comMulta: valorComMulta(m, hoje) }))
     .filter((m) => filtro === "todas" || m.status === filtro);
 
   return (
@@ -42,7 +45,7 @@ async function ListaMensalidades({ searchParams }: { searchParams: PageProps<"/m
         ))}
       </nav>
 
-      <Tabela colunas={["Aluna", "Referência", "Vencimento", "Valor", "Situação", "Cobrança no WhatsApp", "Pagamento"]}>
+      <Tabela colunas={["Aluna", "Referência", "Vencimento", "Valor", "Situação", "Cobrança", "Pagamento"]}>
         {mensalidades.map((m) => (
           <tr key={m.id} className="hover:bg-[#fdf8fa]">
             <td className="px-4 py-3 font-medium">{m.alunaNome}</td>
@@ -58,7 +61,7 @@ async function ListaMensalidades({ searchParams }: { searchParams: PageProps<"/m
             </td>
             <td className="px-4 py-3"><SeloStatus status={m.status} /></td>
             <td className="px-4 py-3 text-texto-medio">
-              {m.status === "paga" ? `paga em ${formatarData(m.pagaEm!)}` : m.envio ? `boleto enviado em ${formatarData(m.envio)}` : "—"}
+              <Cobranca mensalidade={m} status={m.status} hoje={hoje} />
             </td>
             <td className="px-4 py-3">
               {m.pagamento ? (
@@ -84,6 +87,30 @@ async function ListaMensalidades({ searchParams }: { searchParams: PageProps<"/m
   );
 }
 
+// Coluna "Cobrança": o que dá para fazer com a cobrança do Asaas.
+function Cobranca({ mensalidade: m, status, hoje }: { mensalidade: Mensalidade; status: StatusMensalidade; hoje: Date }) {
+  if (status !== "atrasada") return <span className="text-texto-fraco">—</span>;
+  if (m.cobranca && (m.cobranca.situacao === "aberta" || m.cobranca.situacao === "cancelamento_pendente")) {
+    return (
+      <div className="flex flex-col gap-1">
+        <span className="whitespace-nowrap text-xs">
+          Gerada em {formatarData(m.cobranca.criadaEm)} · vence {formatarData(m.cobranca.vencimento)}
+        </span>
+        <BotaoCopiarLink link={m.cobranca.link} />
+      </div>
+    );
+  }
+  const quem = quemPaga(m.pagador, hoje);
+  if ("falta" in quem) {
+    return (
+      <Link href={`/alunas/${m.alunaId}`} className="text-xs font-semibold text-amber-700 hover:underline">
+        {quem.falta}
+      </Link>
+    );
+  }
+  return <BotaoGerarCobranca mensalidadeId={m.id} />;
+}
+
 // Baixa manual: "a conferir" até a dona conferir com o extrato ou o dinheiro.
 function SeloConferencia({ conferido }: { conferido: boolean }) {
   return (
@@ -100,12 +127,20 @@ function SeloConferencia({ conferido }: { conferido: boolean }) {
 export default function PaginaMensalidades({ searchParams }: PageProps<"/mensalidades">) {
   return (
     <>
-      <Cabecalho titulo="Mensalidades" />
+      <Cabecalho
+        titulo="Mensalidades"
+        acao={
+          <DescartaAoSair dados={null}>
+            <BotaoGerarAtrasadas />
+          </DescartaAoSair>
+        }
+      />
       <Cartao className="mb-6 text-sm text-texto-medio">
-        <strong className="text-texto">Cobrança automática:</strong> se a mensalidade não for paga até o vencimento, no dia
-        seguinte o sistema envia o boleto pelo WhatsApp da aluna. Quando o pagamento é confirmado, a mensalidade passa a
-        constar como paga sozinha. Pagamento recebido no studio? Use <strong className="text-texto">Dar baixa</strong> e
-        anexe a foto do comprovante.
+        <strong className="text-texto">Cobrança pelo Asaas:</strong> quando a mensalidade vence sem pagamento, use{" "}
+        <strong className="text-texto">Gerar cobrança</strong> (ou <strong className="text-texto">Gerar cobranças atrasadas</strong>,
+        para as que venceram nos últimos 30 dias) e mande o link para quem paga pelo WhatsApp. O boleto com Pix vence em 3
+        dias e já inclui a multa de 2%. Quando o pagamento cai, a mensalidade fica paga sozinha. Pagamento recebido no
+        studio? Use <strong className="text-texto">Dar baixa</strong> e anexe a foto do comprovante.
       </Cartao>
       <Suspense fallback={<Carregando />}>
         <ListaMensalidades searchParams={searchParams} />

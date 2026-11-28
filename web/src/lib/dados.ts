@@ -1,6 +1,7 @@
 import "server-only";
 import { connection } from "next/server";
 import type { FormaManual } from "@/lib/baixa";
+import type { DadosPagador } from "@/lib/cobranca";
 import type { PagamentoAConferir } from "@/lib/conferencia";
 import type { FormaPagamento } from "@/lib/mensalidades";
 import { supabaseDaEquipe, type Perfil } from "@/lib/supabase";
@@ -53,7 +54,13 @@ export type Mensalidade = {
   // A baixa que vale (a não desfeita), se houver. Mensalidades pagas antes da
   // Etapa 8 têm pagaEm sem baixa registrada.
   pagamento: { id: string; forma: FormaPagamento; valorRecebido: number; conferido: boolean } | null;
+  // A cobrança do Asaas mais recente que não foi cancelada, se houver.
+  cobranca: { situacao: SituacaoCobranca; link: string; vencimento: Date; criadaEm: Date } | null;
+  // Os dados de quem paga, do cadastro da aluna (para saber se dá para gerar a cobrança).
+  pagador: DadosPagador;
 };
+
+export type SituacaoCobranca = "aberta" | "paga" | "cancelamento_pendente" | "cancelada";
 
 // "2026-10-05" -> 5 de outubro à meia-noite no fuso local. `new Date(texto)`
 // leria como meia-noite UTC, que no Brasil ainda é o dia anterior.
@@ -182,7 +189,18 @@ export async function buscarMensalidade(id: string): Promise<Mensalidade | null>
 }
 
 const colunasMensalidade =
-  "id, aluna_id, referencia, vencimento, valor, paga_em, alunas(nome), pagamentos(id, forma, valor_recebido, conferido_em, desfeito_em)";
+  "id, aluna_id, referencia, vencimento, valor, paga_em, alunas(nome, cpf, whatsapp, email, data_nascimento, responsavel, responsavel_cpf, responsavel_telefone), pagamentos(id, forma, valor_recebido, conferido_em, desfeito_em), cobrancas(situacao, link, vencimento, criada_em)";
+
+type AlunaDaMensalidade = {
+  nome: string;
+  cpf: string | null;
+  whatsapp: string;
+  email: string | null;
+  data_nascimento: string | null;
+  responsavel: string | null;
+  responsavel_cpf: string | null;
+  responsavel_telefone: string | null;
+};
 
 type LinhaMensalidade = {
   id: string;
@@ -193,15 +211,20 @@ type LinhaMensalidade = {
   paga_em: string | null;
   alunas: unknown;
   pagamentos: { id: string; forma: string; valor_recebido: number; conferido_em: string | null; desfeito_em: string | null }[];
+  cobrancas: { situacao: string; link: string; vencimento: string; criada_em: string }[];
 };
 
 function paraMensalidade(m: LinhaMensalidade): Mensalidade {
   // Baixas desfeitas ficam no histórico; vale só a que não foi desfeita.
   const valendo = m.pagamentos.find((p) => p.desfeito_em === null);
+  const aluna = m.alunas as AlunaDaMensalidade;
+  const cobranca = m.cobrancas
+    .filter((c) => c.situacao !== "cancelada")
+    .sort((a, b) => b.criada_em.localeCompare(a.criada_em))[0];
   return {
     id: m.id,
     alunaId: m.aluna_id,
-    alunaNome: (m.alunas as { nome: string }).nome,
+    alunaNome: aluna.nome,
     referencia: m.referencia,
     vencimento: lerData(m.vencimento),
     valor: Number(m.valor),
@@ -214,6 +237,24 @@ function paraMensalidade(m: LinhaMensalidade): Mensalidade {
           conferido: valendo.conferido_em !== null,
         }
       : null,
+    cobranca: cobranca
+      ? {
+          situacao: cobranca.situacao as SituacaoCobranca,
+          link: cobranca.link,
+          vencimento: lerData(cobranca.vencimento),
+          criadaEm: new Date(cobranca.criada_em),
+        }
+      : null,
+    pagador: {
+      nome: aluna.nome,
+      cpf: aluna.cpf,
+      whatsapp: aluna.whatsapp,
+      email: aluna.email,
+      dataNascimento: aluna.data_nascimento ? lerData(aluna.data_nascimento) : null,
+      responsavel: aluna.responsavel,
+      responsavelCpf: aluna.responsavel_cpf,
+      responsavelTelefone: aluna.responsavel_telefone,
+    },
   };
 }
 

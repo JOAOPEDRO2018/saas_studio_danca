@@ -4,9 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { validarBaixa } from "@/lib/baixa";
 import type { EstadoFormulario } from "@/lib/formulario";
+import { cancelarCobrancaAberta } from "@/lib/gerar-cobrancas";
 import { valoresDo } from "@/lib/formulario";
 import { hoje } from "@/lib/hoje";
-import { supabaseDaEquipe } from "@/lib/supabase";
+import { supabaseAdmin, supabaseDaEquipe } from "@/lib/supabase";
 
 const extensoes: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
@@ -51,6 +52,15 @@ export async function registrarBaixa(
     // é raro e não atrapalha nada. Ver web/README.md.
     if (gravada.error.code === "23505") return falha("Esta mensalidade já tem baixa.");
     return falha(`Não foi possível salvar: ${gravada.error.message}`);
+  }
+
+  // Paga no studio: a cobrança aberta no Asaas é cancelada, para ninguém pagar
+  // duas vezes. Se o Asaas não responder, ela fica "cancelamento pendente" e é
+  // tentada de novo depois. Nada disso desfaz a baixa, que já está gravada.
+  try {
+    await cancelarCobrancaAberta(supabaseAdmin(), mensalidadeId);
+  } catch {
+    console.error("Baixa gravada, mas a cobrança do Asaas não foi cancelada:", mensalidadeId);
   }
 
   revalidatePath("/", "layout");

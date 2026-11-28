@@ -13,6 +13,17 @@ function mensalidade(campos: Partial<Mensalidade>): Mensalidade {
     valor: 120,
     pagaEm: null,
     pagamento: null,
+    cobranca: null,
+    pagador: {
+      nome: "Ana",
+      cpf: null,
+      whatsapp: "5511984521100",
+      email: null,
+      dataNascimento: null,
+      responsavel: null,
+      responsavelCpf: null,
+      responsavelTelefone: null,
+    },
     ...campos,
   };
 }
