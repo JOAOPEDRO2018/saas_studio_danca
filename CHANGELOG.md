@@ -10,6 +10,17 @@ Enquanto o sistema está em construção, a versão começa com **0** e o númer
 
 A versão fica em `web/package.json`, aparece no rodapé do menu do sistema e é marcada no git com uma tag (`v0.7.0`). Para publicar uma versão nova: atualizar o `package.json`, escrever aqui o que mudou, fazer o commit e criar a tag (`git tag -a v0.8.0 -m "..."` e `git push --tags`).
 
+## 0.8.0 (28/11/2026)
+
+- O sistema cria sozinho a mensalidade de cada mês, todo dia às 3h, com o valor e o dia de vencimento do cadastro. A aluna nova ou reativada começa a pagar no primeiro vencimento depois da entrada, e a mensalidade já aparece na hora do cadastro.
+- **Dar baixa:** pagamento recebido no studio (dinheiro, Pix ou cartão) é registrado com a foto do comprovante, que é obrigatória. A foto é reduzida no próprio celular antes de enviar.
+- **Conferência** (só a dona): as baixas ainda não conferidas, com a foto, o total por pessoa e por forma, e os botões Conferir e Desfazer (com motivo).
+- Ninguém altera nem apaga uma baixa, nem marca uma mensalidade como paga sem passar por uma baixa. As regras ficam no próprio banco.
+- Mensalidade atrasada mostra a multa de 2% (sem juros), e a baixa já sugere o valor com a multa.
+- Campo **Responsável** no cadastro da aluna.
+- O Painel soma no "Recebido no mês" o valor que entrou de fato.
+- Para atualizar: rodar `supabase/05-mensalidades.sql` no SQL Editor do Supabase.
+
 ## 0.7.1 (27/11/2026)
 
 - Trava de segurança: o código que lê a versão do sistema só pode rodar no servidor. Se um dia for usado no navegador, a geração do sistema falha em vez de expor a lista de bibliotecas usadas.

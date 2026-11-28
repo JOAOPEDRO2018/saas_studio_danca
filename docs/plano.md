@@ -14,13 +14,20 @@
 2. **Um dia depois do vencimento**, se a mensalidade não consta como paga, o sistema gera o boleto e envia uma mensagem no WhatsApp da aluna com ele.
 3. Quando o pagamento é feito, o Asaas avisa o sistema (webhook) e a mensalidade passa a constar como **paga** automaticamente.
 
+Definido em 27–28/11/2026 (Etapa 8):
+- As mensalidades são geradas sozinhas todo mês, com o valor e o dia de vencimento do cadastro. A primeira é a do primeiro vencimento a partir da entrada (ou da reativação) da aluna.
+- **Multa única de 2%** por atraso, **sem juros** (o studio acha que juros afastariam os clientes).
+- **Baixa manual** para o que é recebido no studio (dinheiro, Pix direto ou cartão na maquininha), sempre com **foto do comprovante**: print do Pix, recibo da maquininha, ou recibo assinado pelo responsável (sem recibo, foto do dinheiro). Ninguém altera nem apaga uma baixa; a **dona confere mensalmente** e só ela desfaz, com motivo.
+- Campo **Responsável** na aluna: a maioria é criança, e a cobrança fala com a mãe ou o pai.
+- Na Etapa 10, junto com o WhatsApp: recibo para o responsável a cada baixa manual.
+
 Pontos a definir na etapa do WhatsApp:
 - **Como enviar a mensagem.** As opções são o recurso de notificação por WhatsApp do próprio Asaas, se atender ao fluxo, ou a API oficial do WhatsApp Business. A API oficial exige um modelo de mensagem aprovado pela Meta e cobra por conversa. *(08/11/2026: ainda em pesquisa.)*
 - **Pix junto do boleto.** *(08/11/2026: decidido que a cobrança leva Pix; o formato da mensagem ainda vai ser pesquisado.)* O Pix compensa na hora; o boleto leva de 1 a 3 dias úteis.
 
 ## Equipe e logs (definido em 21/10/2026)
 
-- Dois perfis: **dona** e **recepção**. As duas veem e editam tudo.
+- Dois perfis: **dona** e **recepção**. As duas veem e editam tudo, menos a Conferência das baixas e os Logs, que são só da dona.
 - A dona tem uma aba de **logs** com o rastreio das atividades: quem, quando, onde (o registro afetado) e o que (antes e depois de cada campo alterado).
 - Entram no log: entradas e saídas (inclusive senha errada), cadastros e edições, mensalidades e pagamentos (inclusive as mudanças feitas pelo sistema, como o aviso do Asaas).
 - Ninguém apaga nem altera um registro de log. Depois de 1 ano o sistema apaga os registros sozinho, mas antes manda o que será apagado para um e-mail de backup (por enquanto, o e-mail do desenvolvedor, joaopedromonteiro2014@gmail.com).
@@ -38,7 +45,7 @@ Cada etapa termina com um commit e uma versão (`CHANGELOG.md`): até a produç�
 | 5 | Login de verdade (Supabase Auth) com dois perfis: dona e recepção | feito |
 | 6 | Logs de atividade (aba só da dona) | feito |
 | 7 | Primeiro deploy na AWS (Amplify Hosting, região Ohio) | feito (v0.7.0) |
-| 8 | Gerar as mensalidades de cada mês automaticamente | |
+| 8 | Gerar as mensalidades de cada mês automaticamente, baixa manual com comprovante e conferência da dona | feito (v0.8.0) |
 | 9 | Asaas em ambiente de testes (sandbox): criar a cobrança e receber o aviso de pagamento | |
 | 10 | Envio pelo WhatsApp e rotina diária na AWS (EventBridge + Lambda), incluindo a limpeza dos logs | |
 | 11 | Refinamento com o cliente: avaliar juntos funções, telas e elementos (textos, botões, cores, informações de cada tela) e ajustar | |

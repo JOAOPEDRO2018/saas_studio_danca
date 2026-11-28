@@ -9,18 +9,19 @@
 | `npm run lint` | Procura problemas no código |
 | `npm test` | Roda os testes automáticos (arquivos `*.test.ts` em `src/lib/`) |
 | `node --env-file=.env.local scripts/verificar-logs.ts` | Confere no banco as regras dos logs (grava registros de teste no log) |
+| `node --env-file=.env.local scripts/verificar-mensalidades.ts` | Confere no banco a geração das mensalidades e as travas das baixas (cria e apaga os próprios dados de teste) |
 
 ## Configurar o Supabase (uma vez)
 
 1. Crie uma conta em https://supabase.com e um projeto novo (região **South America (São Paulo)**). Guarde a senha do banco.
-2. No **SQL Editor**, rode na ordem os arquivos de `../supabase/`: `01-tabelas.sql`, `02-dados-exemplo.sql`, `03-login.sql` e `04-logs.sql`.
+2. No **SQL Editor**, rode na ordem os arquivos de `../supabase/`: `01-tabelas.sql`, `02-dados-exemplo.sql`, `03-login.sql`, `04-logs.sql` e `05-mensalidades.sql`. Depois, para conferir as travas por perfil, rode `testes/05-travas.sql`: ele termina sempre com um "erro" de propósito, cuja mensagem é o relatório (procure `0 falha(s)`).
 3. Em **Authentication > Sign In / Providers**, desligue **Allow new users to sign up**. Os acessos da equipe são criados só por você.
 4. Em **Authentication > Users > Add user > Create new user**, crie o acesso de cada pessoa da equipe (e-mail e senha, com **Auto Confirm User** marcado). Depois, no SQL Editor, diga quem é quem (perfil `dona` ou `recepcao`):
    ```sql
    insert into equipe (user_id, nome, perfil)
    select id, 'Isabela', 'dona' from auth.users where email = 'email-da-dona@exemplo.com';
    ```
-   Para tirar o acesso de alguém: `delete from equipe where user_id = (select id from auth.users where email = '...');`
+   Para tirar o acesso de alguém: `delete from equipe where user_id = (select id from auth.users where email = '...');`. Se a pessoa já deu alguma baixa, o banco recusa: o histórico das baixas precisa saber quem foi. Ainda falta um jeito de desligar da equipe quem já deu baixas (pendência registrada para a Etapa 11, refinamento).
 5. Copie `.env.example` para `.env.local` (copie, não renomeie) e preencha:
    - `SUPABASE_URL`: em **Project Settings > Data API**, o campo *Project URL*, sem `/rest/v1` no final.
    - `SUPABASE_PUBLISHABLE_KEY`: em **Project Settings > API Keys**, a chave *Publishable* (começa com `sb_publishable_`).
@@ -31,7 +32,7 @@
 
 | Caminho | Conteúdo |
 |---|---|
-| `src/app/(painel)/` | Telas com menu lateral: Painel (`page.tsx`), `alunas/`, `turmas/`, `mensalidades/` e `logs/` (só a dona vê) |
+| `src/app/(painel)/` | Telas com menu lateral: Painel (`page.tsx`), `alunas/`, `turmas/`, `mensalidades/` (com a baixa manual em `[id]/baixa/`), `conferencia/` e `logs/` (essas duas só a dona vê) |
 | `src/app/(painel)/alunas/` e `turmas/` | Lista (`page.tsx`), cadastro (`nova/`), edição (`[id]/`), formulário (`formulario-*.tsx`) e gravação no banco (`acoes.ts`) |
 | `src/app/login/` | Tela de login e as ações de entrar e sair (`acoes.ts`) |
 | `src/proxy.ts` | Roda antes de cada página: renova a sessão e manda quem não está logado para o login |
@@ -40,8 +41,10 @@
 | `src/lib/dados.ts` | Leitura das tabelas e os tipos usados pelas telas |
 | `src/lib/logs.ts` e `logs-formatar.ts` | Leitura dos logs e os textos da aba Logs ("Valor: R$ 340,00 → R$ 360,00") |
 | `src/lib/matriculas.ts` | Compara as turmas da aluna com as marcadas no formulário, para gravar só o que mudou |
-| `src/lib/mensalidades.ts` | Regras das mensalidades: situação (paga, pendente, atrasada) e envio da cobrança |
-| `../supabase/` | SQL das tabelas, dos dados de exemplo, do login e dos logs |
+| `src/lib/mensalidades.ts` | Regras das mensalidades: situação (paga, pendente, atrasada), multa de 2% e envio da cobrança |
+| `src/lib/baixa.ts` e `conferencia.ts` | Regras da baixa manual (formas, validação, orientação da foto) e os totais da Conferência |
+| `src/components/foto-comprovante.tsx` | Campo da foto do comprovante: reduz a foto no próprio celular antes de enviar |
+| `../supabase/` | SQL das tabelas, dos dados de exemplo, do login, dos logs e das mensalidades/baixas; `testes/` tem o teste das travas por perfil |
 | `scripts/` | Verificações rodadas à mão contra o banco |
 | `src/lib/hoje.ts` e `fuso.ts` | O dia de hoje no horário de Brasília, mesmo com o servidor em UTC (ver observação abaixo) |
 | `src/lib/login-erros.ts` | Mensagem da tela de login: senha errada ou "não foi possível entrar agora" (banco fora do ar) |
@@ -55,6 +58,15 @@
 O próprio banco registra cada inclusão, alteração e remoção em turmas, alunas, matrículas e mensalidades (triggers do `04-logs.sql`), com quem fez, quando, onde e o antes e depois de cada campo. Mudanças sem pessoa logada aparecem como "Sistema". Entradas, saídas e tentativas de login são gravadas em `src/app/login/acoes.ts`.
 
 Ninguém altera nem apaga um registro com menos de 1 ano, nem com a chave secreta. Só a dona lê. Antes de ir para produção, esvazie os registros de teste no SQL Editor com `truncate logs;`.
+
+## Mensalidades e baixas
+
+- **Geração automática:** a função `gerar_mensalidades()` (`05-mensalidades.sql`) cria a mensalidade do mês de cada aluna ativa, com o valor e o dia de vencimento do cadastro. O agendador do próprio Supabase (pg_cron) a roda todo dia às **06:00 UTC = 03:00 de Brasília**. Rodar de novo não duplica nada. Ao cadastrar ou reativar uma aluna, o sistema já chama a função para ela.
+- **Primeira mensalidade:** a do primeiro vencimento a partir do cadastro (ou da reativação), guardado em `alunas.cobrar_desde`. Entrou em 20/11 com vencimento dia 10: a primeira é 10/12.
+- **Etapa 10:** a rotina diária da AWS passa a chamar a mesma função antes de cobrar, e o agendamento do Supabase é desligado com `select cron.unschedule('gerar-mensalidades');`. Para ver se o agendador rodou: `select * from cron.job_run_details order by start_time desc limit 3;`.
+- **Baixa manual:** dinheiro, Pix ou cartão, sempre com foto do comprovante, que fica no balde privado `comprovantes` do Storage. Cada baixa é uma linha da tabela `pagamentos`: ninguém altera nem apaga; só a dona confere ou desfaz (com motivo), na tela **Conferência**. `mensalidades.paga_em` é preenchida pelo banco a partir da baixa que vale.
+- **Multa:** 2% uma vez só, depois do vencimento, sem juros (`taxaMulta` em `src/lib/mensalidades.ts`). Na baixa o valor vem sugerido com a multa, e a pessoa corrige se não cobrou.
+- **Foto sem baixa:** se a foto sobe e a gravação da baixa falha logo depois (raro), a foto fica no balde sem uso. Não atrapalha nada, e ninguém apaga foto pelo sistema.
 
 ## Observação: Cache Components
 
