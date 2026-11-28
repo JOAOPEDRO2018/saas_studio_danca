@@ -1,6 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { configAsaas } from "@/lib/asaas";
-import { lerAviso, tokenConfere } from "@/lib/aviso-asaas";
+import { avisoNoSandbox, lerAviso, tokenConfere } from "@/lib/aviso-asaas";
 import { cancelarCobrancaAberta } from "@/lib/gerar-cobrancas";
 import { supabaseAdmin } from "@/lib/supabase";
 
@@ -26,7 +25,7 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ recebido: true });
   }
 
-  const aviso = lerAviso(corpo, configAsaas().sandbox);
+  const aviso = lerAviso(corpo, avisoNoSandbox());
   if (!aviso) return Response.json({ recebido: true });
 
   const admin = supabaseAdmin();

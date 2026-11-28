@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lerAviso, tokenConfere } from "./aviso-asaas.ts";
+import { avisoNoSandbox, lerAviso, tokenConfere } from "./aviso-asaas.ts";
 
 const senha = "senha-do-aviso-com-mais-de-32-caracteres-123";
 
@@ -63,4 +63,10 @@ test("lerAviso: formato inesperado vira null sem lançar erro", () => {
   assert.equal(lerAviso(aviso("PAYMENT_RECEIVED", { value: "131.33" }), false), null);
   assert.equal(lerAviso(aviso("PAYMENT_RECEIVED", { id: 5 }), false), null);
   assert.equal(lerAviso(aviso("PAYMENT_RECEIVED", { paymentDate: "28/11/2026", clientPaymentDate: null }), false), null);
+});
+
+test("avisoNoSandbox depende só do endereço, não da chave da API", () => {
+  assert.equal(avisoNoSandbox({ ASAAS_URL: "https://api-sandbox.asaas.com/v3" }), true);
+  assert.equal(avisoNoSandbox({ ASAAS_URL: "https://api.asaas.com/v3", ASAAS_API_KEY: "chave-quebrada" }), false);
+  assert.equal(avisoNoSandbox({}), false);
 });

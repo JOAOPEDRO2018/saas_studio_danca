@@ -30,3 +30,11 @@ export function lerAviso(corpo: unknown, sandbox: boolean): AvisoPagamento | nul
   if (typeof pagoEm !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(pagoEm)) return null;
   return { asaasId: p.id, valor: p.value, pagoEm };
 }
+
+// O aviso só precisa saber se está no sandbox (para aceitar o "recebido em
+// dinheiro" de teste). Lê só o endereço: com a chave da API errada ou
+// faltando, os avisos continuam sendo gravados, em vez de responder 500 até o
+// Asaas pausar a fila.
+export function avisoNoSandbox(env: Record<string, string | undefined> = process.env): boolean {
+  return (env.ASAAS_URL ?? "").includes("sandbox");
+}
