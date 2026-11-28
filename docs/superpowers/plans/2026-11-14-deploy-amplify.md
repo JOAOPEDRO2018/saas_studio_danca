@@ -4,13 +4,19 @@
 
 **Objetivo:** o sistema no ar num endereço da AWS (`https://main.xxxx.amplifyapp.com`), publicado sozinho a cada push na `main`, funcionando igual ao modo de desenvolvimento.
 
-**Arquitetura:** a Amplify Hosting, na região São Paulo (`sa-east-1`), lê o repositório do GitHub, roda o build da pasta `web/` e serve o sistema: as páginas e os arquivos pelo CloudFront (a rede de entrega da AWS) e as partes dinâmicas (login, banco) por funções que rodam sob demanda. O banco continua no Supabase, em São Paulo. É um **teste de fogo**: a Amplify só garante oficialmente o Next.js até a versão 15 e não faz streaming. Se o sistema não passar nos critérios da Tarefa 5, paramos e planejamos o plano B: a Vercel (feita pelos criadores do Next.js; plano Pro, cerca de US$ 20/mês, porque o grátis não permite uso comercial).
+**Arquitetura:** a Amplify Hosting, na região Ohio (`us-east-2`, ver "Mudança de 17/11" abaixo), lê o repositório do GitHub, roda o build da pasta `web/` e serve o sistema: as páginas e os arquivos pelo CloudFront (a rede de entrega da AWS) e as partes dinâmicas (login, banco) por funções que rodam sob demanda. O banco continua no Supabase, em São Paulo. É um **teste de fogo**: a Amplify só garante oficialmente o Next.js até a versão 15 e não faz streaming. Se o sistema não passar nos critérios da Tarefa 5, paramos e planejamos o plano B: a Vercel (feita pelos criadores do Next.js; plano Pro, cerca de US$ 20/mês, porque o grátis não permite uso comercial).
 
 **Por que não voltar para o Next 15:** a 15 só recebe correções de segurança até 31/01/2027 (nextjs.org/support-policy), e a falta de streaming na Amplify vale para ela também. O downgrade trocaria um risco testável agora por um sistema sem correções de segurança daqui a dois meses.
 
 **Tecnologias:** AWS Amplify Hosting, `amplify.yml`, Next.js 16.4.2, Node 22 no servidor da AWS.
 
-**Decisões do usuário (14/11/2026):** testar a Amplify primeiro (mais barata para o porte do studio: estimativa de US$ 1 a 2/mês fora da cota gratuita); conta AWS nova, criada pelo usuário, no **plano gratuito** (6 meses sem cobrança; mudar para o pago antes do fim, quando o studio estiver usando); manter o Next.js 16; região São Paulo; endereço da própria AWS por enquanto (domínio próprio fica para a Etapa 11).
+**Decisões do usuário (14/11/2026):** testar a Amplify primeiro (mais barata para o porte do studio: estimativa de US$ 1 a 2/mês fora da cota gratuita); conta AWS nova, criada pelo usuário, no **plano gratuito** (6 meses sem cobrança; mudar para o pago antes do fim, quando o studio estiver usando); manter o Next.js 16; região São Paulo (trocada por Ohio em 17/11, ver abaixo); endereço da própria AWS por enquanto (domínio próprio fica para a Etapa 12, produção).
+
+**Mudança de 17/11/2026:** a conta foi criada na "nova experiência da AWS" (docs.aws.amazon.com/accounts/latest/reference/supported-services-sign-up-new.html). Nela:
+- não existe usuário raiz nem usuário do IAM: o dono é o **AWS Builder ID** do usuário (MFA registrado em 17/11);
+- a região é fixa pelo país do cadastro: Brasil → **Ohio (`us-east-2`)**. São Paulo só com "Ativar recursos avançados", que é irreversível e exige plano pago. **O usuário escolheu Ohio.** O Supabase continua em São Paulo; cada consulta ao banco cruza Ohio ↔ São Paulo (estimativa: +0,4 a 0,6 s por tela, medido na Tarefa 5);
+- Amplify e Budgets são suportados; o "limite de gasto" (que pausa o projeto) só existe no plano pago, mínimo US$ 20, e fica para quando a conta mudar de plano;
+- a conta foi suspensa pelo antifraude logo após o cadastro e liberada em 17/11 depois do envio de documentos.
 
 ## Regras gerais
 
@@ -25,7 +31,8 @@
 2. **Página presa no "Carregando…":** sem streaming, a Amplify pode servir só a "casca" da página. → critério da Tarefa 5.
 3. **Chaves não chegando ao servidor:** a Amplify não repassa as variáveis do console ao Next.js; o build precisa gravá-las em `.env.production`. → Tarefa 2; sintoma seria o erro "Falta SUPABASE_URL…".
 4. **App na subpasta `web/`:** a Amplify trata como monorepo (`appRoot: web`). → Tarefa 2 e Tarefa 4.
-5. **Gasto inesperado:** conta nova sem alerta de custo. → alerta de orçamento na Tarefa 3, antes de criar qualquer coisa.
+5. **Gasto inesperado:** no plano gratuito a AWS não cobra nada; ao mudar para o pago, configurar o limite de gasto e o alerta. → Tarefa 3.
+6. **Distância até o banco:** servidor em Ohio, Supabase em São Paulo. → medição na Tarefa 5.
 
 ---
 
@@ -62,11 +69,13 @@
 
 ### Tarefa 3: Conta na AWS (você, com o meu passo a passo)
 
-- [ ] **Passo 1: Criar a conta** em aws.amazon.com (e-mail, senha, cartão, telefone). Na escolha de plano, escolher o **gratuito** (se as opções na tela forem diferentes disso, me diga antes de escolher).
-- [ ] **Passo 2: MFA no usuário raiz** (o login com o e-mail da conta): autenticação em duas etapas com um app no celular.
-- [ ] **Passo 3: Alertas de gasto** no AWS Budgets: um alerta "zero spend" (avisa no primeiro centavo) e um mensal de US$ 10, os dois para o seu e-mail.
-- [ ] **Passo 4: Usuário do dia a dia** no IAM, com acesso ao console e permissão de administrador, também com MFA. Daqui para frente, entrar com ele, e não com o raiz.
-- [ ] **Passo 5: Região** no canto superior direito do console: **América do Sul (São Paulo)**.
+Reescrita em 17/11 para a nova experiência da AWS (sem usuário raiz nem IAM).
+
+- [x] **Passo 1: Criar a conta** (feito; suspensa pelo antifraude e liberada em 17/11).
+- [x] **Passo 2: MFA no AWS Builder ID** (aplicativo autenticador, TOTP; feito em 17/11).
+- [ ] **Passo 3: Conferir a conta** em settings.aws.com: plano (conferido em 17/11: **gratuito, US$ 100 de crédito, termina em 17/05/2027**) e, em Projeto → Informações adicionais, a região (esperado: `us-east-2`). Se o plano for o pago, configurar já o limite de gasto (Faturamento → Custo por projeto).
+- [ ] **Passo 4 (quando mudar para o plano pago, antes dos 6 meses):** limite de gasto e alerta no AWS Budgets. Decidir nessa hora o valor: o limite **pausa** o sistema inteiro quando atingido, então com o studio usando ele precisa ficar bem acima do gasto esperado.
+- **Não ativar** "recursos avançados" (irreversível).
 
 ### Tarefa 4: Criar o app na Amplify (você, com o meu passo a passo)
 
@@ -83,7 +92,8 @@
 - [ ] **Passo 2 (você):** entrar como dona e abrir Painel, Alunas, Turmas, Mensalidades e Logs. Esperado: todas mostram os dados; nenhuma fica presa em "Carregando…".
 - [ ] **Passo 3 (você):** editar e salvar algo (por exemplo, o valor de uma aluna) e voltar ao valor antigo. Esperado: salva, e a aba Logs mostra as duas alterações com o seu nome e o horário de Brasília.
 - [ ] **Passo 4 (você):** sair; entrar com a senha errada uma vez. Esperado: mensagem de erro e o registro "Tentou entrar com senha errada" na aba Logs.
-- [ ] **Passo 5 (eu):** medir o tempo de resposta das páginas pelo endereço público, para registrar como referência.
+- [ ] **Passo 5 (eu):** medir o tempo de resposta das páginas pelo endereço público, para registrar como referência (servidor em Ohio, banco em São Paulo).
+- [ ] **Passo 6 (você):** usar as telas por alguns minutos. Esperado: a velocidade é aceitável para a equipe. Se não for, avaliamos juntos (ex.: levar o Supabase para perto do servidor) antes da Etapa 12 (produção).
 
 **Se algum critério falhar:** investigo a causa antes de mexer em qualquer coisa. Se a causa for a Amplify não suportar o que o sistema usa, paramos e escrevo o plano B (Vercel). O app na Amplify pode ser apagado sem custo.
 

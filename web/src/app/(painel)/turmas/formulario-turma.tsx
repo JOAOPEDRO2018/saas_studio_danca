@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { Botoes, Campo, ErroGeral, GrupoMarcar, OpcaoMarcar, estiloEntrada } from "@/components/formulario";
+import { Botoes, Campo, DescartaAoSair, ErroGeral, GrupoMarcar, OpcaoMarcar, estiloEntrada } from "@/components/formulario";
 import type { Turma } from "@/lib/dados";
 import { nomesDias } from "@/lib/formatar";
 import { estadoInicial, marcadoEm, valorDe } from "@/lib/formulario";
@@ -10,7 +10,18 @@ import { salvarTurma } from "./acoes";
 // Segunda a sábado primeiro; domingo por último.
 const ordemDias = [1, 2, 3, 4, 5, 6, 0];
 
-export function FormularioTurma({ turma }: { turma?: Turma }) {
+type Props = { turma?: Turma };
+
+// Sair da tela sem salvar descarta o que foi digitado (ver DescartaAoSair).
+export function FormularioTurma(props: Props) {
+  return (
+    <DescartaAoSair>
+      <Formulario {...props} />
+    </DescartaAoSair>
+  );
+}
+
+function Formulario({ turma }: Props) {
   const [estado, acao] = useActionState(salvarTurma.bind(null, turma?.id ?? null), estadoInicial);
   const { erros } = estado;
 

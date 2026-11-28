@@ -2,7 +2,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Menu } from "@/components/menu";
 import { membroAtual } from "@/lib/supabase";
+import { versao } from "@/lib/versao";
 import { sair } from "../login/acoes";
+
+// Versão no rodapé: quando alguém relatar um problema, dá para saber qual
+// versão estava usando.
+function Versao({ className }: { className: string }) {
+  return <p className={`text-xs text-texto-fraco ${className}`}>Versão {versao}</p>;
+}
 
 function BotaoSair({ className }: { className: string }) {
   return (
@@ -60,6 +67,7 @@ export default function LayoutPainel({ children }: { children: React.ReactNode }
             <UsuarioLogado />
           </Suspense>
           <BotaoSair className="px-4" />
+          <Versao className="px-4" />
         </div>
       </aside>
 
@@ -71,7 +79,10 @@ export default function LayoutPainel({ children }: { children: React.ReactNode }
         <MenuDaEquipe horizontal />
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-8 md:py-8">
+        {children}
+        <Versao className="mt-10 text-center md:hidden" />
+      </main>
     </div>
   );
 }

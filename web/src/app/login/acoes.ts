@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { mensagemDeErroDoLogin } from "@/lib/login-erros";
 import { buscarMembro, supabaseAdmin, supabaseLogin } from "@/lib/supabase";
 
 export type EstadoLogin = { erro?: string; email?: string };
@@ -29,13 +30,13 @@ export async function entrar(_estado: EstadoLogin, formData: FormData): Promise<
 
   const cliente = await supabaseLogin();
   const { data, error } = await cliente.auth.signInWithPassword({ email, password: senha });
-  // Mesma mensagem para e-mail inexistente e senha errada, para não revelar
-  // quais e-mails têm acesso.
   if (error) {
     // Outros erros (Supabase fora do ar, muitas tentativas seguidas) não são
-    // senha errada, e não vão para o log.
+    // senha errada: não vão para o log de atividades, só para o log do
+    // servidor (na AWS, o CloudWatch).
     if (error.code === "invalid_credentials") await registrarTentativa("senha_errada", email);
-    return { erro: "E-mail ou senha incorretos.", email };
+    else console.error("Falha no login:", error.code ?? error.message);
+    return { erro: mensagemDeErroDoLogin(error.code), email };
   }
 
   // Login certo, mas fora da tabela equipe: não deixa entrar.

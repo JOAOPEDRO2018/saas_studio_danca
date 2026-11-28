@@ -1,0 +1,49 @@
+# Mudanças do sistema IsaDance
+
+Cada versão tem o formato **X.Y.Z** (versionamento semântico):
+
+- **X (maior):** mudança que exige uma ação manual para atualizar, como rodar um script no banco, trocar as chaves no console da AWS ou mudar o jeito de a equipe trabalhar.
+- **Y (menor):** função nova, sem quebrar o que já existia.
+- **Z (correção):** ajuste ou correção de bug.
+
+Enquanto o sistema está em construção, a versão começa com **0** e o número do meio acompanha a etapa do plano (`docs/plano.md`): a Etapa 8 será a `0.8.0`. A **1.0.0** é a entrada em uso real no studio (Etapa 12).
+
+A versão fica em `web/package.json`, aparece no rodapé do menu do sistema e é marcada no git com uma tag (`v0.7.0`). Para publicar uma versão nova: atualizar o `package.json`, escrever aqui o que mudou, fazer o commit e criar a tag (`git tag -a v0.8.0 -m "..."` e `git push --tags`).
+
+## 0.7.0 (27/11/2026)
+
+Primeira versão na internet.
+
+- O sistema está no ar na AWS (Amplify, região Ohio) e é publicado sozinho a cada envio para o GitHub.
+- "Hoje" segue sempre o horário de Brasília. Antes, das 21h à meia-noite, o servidor (em UTC) já considerava o dia seguinte: aulas de amanhã no Painel e mensalidade do dia marcada como atrasada.
+- Cancelar ou sair de um cadastro sem salvar descarta o que foi digitado. Antes, ao reabrir a aluna ou a turma, o rascunho aparecia como se fosse o dado salvo.
+- Quando o banco está fora do ar, o login avisa "Não foi possível entrar agora" em vez de dizer que a senha está errada.
+- Versão do sistema no rodapé do menu.
+- Next.js atualizado para a 16.4.6, que corrige 7 falhas de segurança de gravidade moderada.
+
+## 0.6.0 (08/11/2026)
+
+- Aba **Logs**, só da dona: quem entrou e saiu, tentativas com senha errada, e cada cadastro ou alteração com o antes e o depois de cada campo.
+- Ninguém altera nem apaga um registro do log com menos de 1 ano.
+
+## 0.5.0 (21/10/2026)
+
+- Login da equipe com e-mail e senha, com dois perfis: dona e recepção.
+- Quem não está cadastrado na equipe não entra, mesmo com uma senha válida.
+
+## 0.4.0 (21/10/2026)
+
+- Cadastrar e editar alunas (com as turmas de cada uma) e turmas.
+- Aluna que sai do studio fica inativa, sem perder o histórico.
+
+## 0.3.0 (21/10/2026)
+
+- Os dados passam a vir do banco (Supabase) em vez de dados de exemplo fixos.
+
+## 0.2.0 (21/10/2026)
+
+- Primeiras telas: Painel, Alunas, Turmas, Mensalidades e Login, com dados de exemplo.
+
+## 0.1.0 (21/10/2026)
+
+- Criação do projeto.

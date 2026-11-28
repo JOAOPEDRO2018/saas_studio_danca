@@ -27,7 +27,7 @@ Pontos a definir na etapa do WhatsApp:
 
 ## Etapas
 
-Cada etapa termina com um commit.
+Cada etapa termina com um commit e uma versão (`CHANGELOG.md`): até a produção, a Etapa N é a versão `0.N.0`, e correções entre etapas são `0.N.1`, `0.N.2`… A produção (Etapa 12) é a `1.0.0`.
 
 | # | Etapa | Situação |
 |---|-------|----------|
@@ -37,8 +37,9 @@ Cada etapa termina com um commit.
 | 4 | Cadastrar e editar alunas e turmas | feito |
 | 5 | Login de verdade (Supabase Auth) com dois perfis: dona e recepção | feito |
 | 6 | Logs de atividade (aba só da dona) | feito |
-| 7 | Primeiro deploy na AWS (Amplify Hosting) | |
+| 7 | Primeiro deploy na AWS (Amplify Hosting, região Ohio) | feito (v0.7.0) |
 | 8 | Gerar as mensalidades de cada mês automaticamente | |
 | 9 | Asaas em ambiente de testes (sandbox): criar a cobrança e receber o aviso de pagamento | |
 | 10 | Envio pelo WhatsApp e rotina diária na AWS (EventBridge + Lambda), incluindo a limpeza dos logs | |
-| 11 | Virar a chave para produção com o cliente | |
+| 11 | Refinamento com o cliente: avaliar juntos funções, telas e elementos (textos, botões, cores, informações de cada tela) e ajustar | |
+| 12 | Virar a chave para produção com o cliente | |

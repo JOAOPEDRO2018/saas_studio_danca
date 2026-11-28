@@ -1,7 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import { Fragment, useLayoutEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
+
+// Com o cacheComponents, o Next não fecha a tela ao navegar: ele a esconde
+// (<Activity> do React) e a mostra de novo como estava, com o que foi digitado.
+// Num formulário isso é errado: "Cancelar" tem que descartar o rascunho, e
+// reabrir tem que mostrar o que está no banco (senão quem salvar depois
+// desfaz, sem ver, uma mudança feita por outra pessoa). Ao esconder, a key
+// muda e o formulário é recriado do zero, com os dados atuais.
+// Ver node_modules/next/dist/docs/01-app/02-guides/preserving-ui-state.md
+export function DescartaAoSair({ children }: { children: React.ReactNode }) {
+  const [versao, setVersao] = useState(0);
+  useLayoutEffect(() => () => setVersao((v) => v + 1), []);
+  return <Fragment key={versao}>{children}</Fragment>;
+}
 
 export const estiloEntrada =
   "h-11 w-full rounded-lg border border-[#e3d3dc] bg-superficie px-3 outline-none focus:border-marca focus:ring-3 focus:ring-marca/15 aria-invalid:border-rose-400";

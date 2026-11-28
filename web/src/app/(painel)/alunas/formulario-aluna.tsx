@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { Botoes, Campo, ErroGeral, GrupoMarcar, OpcaoMarcar, estiloEntrada } from "@/components/formulario";
+import { Botoes, Campo, DescartaAoSair, ErroGeral, GrupoMarcar, OpcaoMarcar, estiloEntrada } from "@/components/formulario";
 import type { Aluna, Turma } from "@/lib/dados";
 import { formatarWhatsapp } from "@/lib/formatar";
 import { estadoInicial, marcadoEm, valorDe } from "@/lib/formulario";
@@ -9,7 +9,18 @@ import { salvarAluna } from "./acoes";
 
 const diasDoMes = Array.from({ length: 28 }, (_, i) => i + 1);
 
-export function FormularioAluna({ aluna, turmas }: { aluna?: Aluna; turmas: Turma[] }) {
+type Props = { aluna?: Aluna; turmas: Turma[] };
+
+// Sair da tela sem salvar descarta o que foi digitado (ver DescartaAoSair).
+export function FormularioAluna(props: Props) {
+  return (
+    <DescartaAoSair>
+      <Formulario {...props} />
+    </DescartaAoSair>
+  );
+}
+
+function Formulario({ aluna, turmas }: Props) {
   const [estado, acao] = useActionState(salvarAluna.bind(null, aluna?.id ?? null), estadoInicial);
   const { erros } = estado;
 

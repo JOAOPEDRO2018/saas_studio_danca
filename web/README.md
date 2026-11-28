@@ -43,8 +43,12 @@
 | `src/lib/mensalidades.ts` | Regras das mensalidades: situação (paga, pendente, atrasada) e envio da cobrança |
 | `../supabase/` | SQL das tabelas, dos dados de exemplo, do login e dos logs |
 | `scripts/` | Verificações rodadas à mão contra o banco |
-| `src/lib/hoje.ts` | Data atual no servidor (ver observação abaixo) |
+| `src/lib/hoje.ts` e `fuso.ts` | O dia de hoje no horário de Brasília, mesmo com o servidor em UTC (ver observação abaixo) |
+| `src/lib/login-erros.ts` | Mensagem da tela de login: senha errada ou "não foi possível entrar agora" (banco fora do ar) |
+| `src/lib/versao.ts` | Versão do sistema, lida do `package.json` e mostrada no rodapé do menu |
 | `src/app/globals.css` | Cores e fonte do design system |
+| `../amplify.yml` | Receita de build da AWS Amplify (ver "Publicar na AWS") |
+| `../CHANGELOG.md` | O que mudou em cada versão |
 
 ## Logs de atividade
 
@@ -60,6 +64,25 @@ O projeto usa `cacheComponents` (ligado em `next.config.ts`). Com essa opção, 
 2. Ficar dentro de um `<Suspense>` na página.
 
 As páginas `(painel)/page.tsx`, `alunas/page.tsx` e `mensalidades/page.tsx` seguem esse padrão.
+
+Com `cacheComponents`, o Next também não fecha uma tela ao navegar: ele a esconde e a mostra de novo como estava, com o que foi digitado (até 3 telas; ver `node_modules/next/dist/docs/01-app/02-guides/preserving-ui-state.md`). Num formulário de cadastro isso é errado, porque reabrir mostraria um rascunho velho como se fosse o dado salvo. Por isso todo formulário fica dentro de `<DescartaAoSair>` (`src/components/formulario.tsx`), que o recria do zero quando a tela é escondida. Use o mesmo envoltório em formulários novos.
+
+O servidor da AWS roda em UTC (3 horas à frente de Brasília). Toda lógica de "que dia é hoje" usa `hoje()`, que devolve o dia em Brasília (`src/lib/fuso.ts`). Não use `new Date()` direto para isso.
+
+## Publicar na AWS
+
+O sistema roda na **AWS Amplify Hosting**, no projeto "Blank Slate" da conta AWS (nova experiência da AWS, região **Ohio, `us-east-2`**, fixa pelo país do cadastro). Endereço: https://main.d1q0s564s42n9c.amplifyapp.com
+
+- **Como publica:** a cada push na branch `main`, a Amplify baixa o repositório e segue a receita do `../amplify.yml`: Node 22, `npm ci`, confere se as chaves do Supabase existem, grava as chaves no `.env.production` e roda `npm run build`. Leva uns 5 minutos.
+- **Chaves:** ficam no console da Amplify, em **Hosting > Environment variables**: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `SUPABASE_SECRET_KEY`, sem aspas. A `AMPLIFY_MONOREPO_APP_ROOT=web` a Amplify cria sozinha. Para trocar uma chave: mude o valor lá e faça um novo deploy (**Redeploy this version**), porque o valor é gravado na hora do build.
+- **Logs de build:** no console da Amplify, clique no deploy e abra a fase que falhou. Se faltar uma chave, o build para com "Falta a variavel X no console da Amplify".
+- **Logs do servidor** (erros com o sistema já no ar): CloudWatch, pelo link **Hosting > Monitoring** da Amplify.
+- **Não ative** o firewall (WAF, US$ 15/mês) nem "recursos avançados" da conta (irreversível).
+- **Supabase pausado:** no plano gratuito, o Supabase pausa o projeto depois de 7 dias sem uso. O login passa a dizer "Não foi possível entrar agora". Para resolver, restaure o projeto no painel do Supabase.
+
+## Versões
+
+O sistema segue o versionamento semântico (X.Y.Z), registrado no `../CHANGELOG.md`. Até a produção, a versão é `0.<etapa>.0`. Para publicar uma versão: mude o `"version"` do `package.json`, rode `npm install --package-lock-only`, escreva as mudanças no `CHANGELOG.md`, faça o commit e marque com `git tag -a vX.Y.Z -m "..."` e `git push --tags`.
 
 ## Como acrescentar um campo no cadastro
 
