@@ -10,6 +10,10 @@ Enquanto o sistema está em construção, a versão começa com **0** e o númer
 
 A versão fica em `web/package.json`, aparece no rodapé do menu do sistema e é marcada no git com uma tag (`v0.7.0`). Para publicar uma versão nova: atualizar o `package.json`, escrever aqui o que mudou, fazer o commit e criar a tag (`git tag -a v0.8.0 -m "..."` e `git push --tags`).
 
+## 0.7.1 (27/11/2026)
+
+- Trava de segurança: o código que lê a versão do sistema só pode rodar no servidor. Se um dia for usado no navegador, a geração do sistema falha em vez de expor a lista de bibliotecas usadas.
+
 ## 0.7.0 (27/11/2026)
 
 Primeira versão na internet.
