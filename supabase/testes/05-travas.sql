@@ -1,0 +1,172 @@
+-- Teste das travas da Etapa 8 por perfil (recepção x dona). Rode no SQL
+-- Editor do Supabase DEPOIS do 05-mensalidades.sql.
+--
+-- O teste cria uma dona e uma recepção de mentira, uma aluna, uma mensalidade
+-- e uma foto falsa, e faz o banco agir como cada uma delas: o mesmo
+-- mecanismo que o Supabase usa quando alguém logado acessa (papel
+-- "authenticated" + o "crachá" com o id da pessoa). As regras de RLS valem
+-- exatamente como valeriam de verdade.
+--
+-- IMPORTANTE: ele SEMPRE termina com um "erro". É de propósito: o erro desfaz
+-- tudo o que o teste criou, e a mensagem dele é o relatório. Procure por
+-- "0 falha(s)" no texto. Qualquer outra mensagem de erro (sem a palavra
+-- RELATÓRIO) é um problema de verdade: copie e mande para o desenvolvedor.
+
+do $$
+declare
+  v_dona uuid := gen_random_uuid();
+  v_recepcao uuid := gen_random_uuid();
+  v_aluna uuid;
+  v_mens uuid;
+  v_pag uuid;
+  v_foto text := 'teste-travas/' || gen_random_uuid() || '.jpg';
+  v_rel text := '';
+  v_n integer;
+  v_certo boolean;
+  v_valor text;
+begin
+  -- Função que monta cada linha do relatório. Criada aqui dentro para ser
+  -- desfeita junto com o resto no final.
+  create function public.teste_travas_linha(certo boolean, texto text) returns text
+  language sql immutable
+  as $f$ select chr(10) || case when certo then 'ok      ' else 'FALHOU  ' end || texto $f$;
+
+  -- Dados de teste, criados com o papel de administrador do SQL Editor.
+  insert into auth.users (id, email)
+  values (v_dona, 'dona.teste.travas@exemplo.invalid'), (v_recepcao, 'recepcao.teste.travas@exemplo.invalid');
+  insert into public.equipe (user_id, nome, perfil)
+  values (v_dona, 'Dona (teste)', 'dona'), (v_recepcao, 'Recepção (teste)', 'recepcao');
+  insert into public.alunas (nome, whatsapp, dia_vencimento, valor_mensalidade)
+  values ('Aluna teste travas', '5511900000000', 10, 120) returning id into v_aluna;
+  insert into public.mensalidades (aluna_id, referencia, vencimento, valor)
+  values (v_aluna, '2026-01', '2026-01-10', 120) returning id into v_mens;
+  insert into storage.objects (bucket_id, name) values ('comprovantes', v_foto);
+
+  ---------------------------------------------------------------- recepção
+  perform set_config('request.jwt.claims', json_build_object('sub', v_recepcao, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+
+  update public.mensalidades set paga_em = '2026-01-10' where id = v_mens;
+  get diagnostics v_n = row_count;
+  v_rel := v_rel || public.teste_travas_linha(v_n = 0, 'recepção não marca mensalidade como paga direto no banco');
+
+  begin
+    delete from public.mensalidades where id = v_mens;
+    get diagnostics v_n = row_count;
+    v_certo := v_n = 0;
+  exception when others then v_certo := true;
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'recepção não apaga mensalidade');
+
+  -- Tentativas que precisam ser recusadas (antes da baixa certa, para o
+  -- motivo da recusa não ser "já tem baixa").
+  begin
+    insert into public.pagamentos (mensalidade_id, forma, valor_recebido, pago_em, comprovante)
+    values (v_mens, 'dinheiro', 120, public.hoje_no_studio(), null);
+    v_certo := false;
+  exception when others then v_certo := true;
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'recepção não dá baixa sem foto');
+
+  begin
+    insert into public.pagamentos (mensalidade_id, forma, valor_recebido, pago_em, comprovante, registrado_por)
+    values (v_mens, 'dinheiro', 120, public.hoje_no_studio(), v_foto, v_dona);
+    v_certo := false;
+  exception when others then v_certo := true;
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'recepção não dá baixa em nome de outra pessoa');
+
+  begin
+    insert into public.pagamentos (mensalidade_id, forma, valor_recebido, pago_em, comprovante)
+    values (v_mens, 'asaas', 120, public.hoje_no_studio(), v_foto);
+    v_certo := false;
+  exception when others then v_certo := true;
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'recepção não registra pagamento como se fosse do Asaas');
+
+  begin
+    insert into public.pagamentos (mensalidade_id, forma, valor_recebido, pago_em, comprovante)
+    values (v_mens, 'dinheiro', 122.40, public.hoje_no_studio(), v_foto)
+    returning id into v_pag;
+    v_certo := v_pag is not null;
+  exception when others then v_certo := false; v_valor := sqlerrm;
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'recepção dá baixa com foto em nome próprio' || coalesce(' (' || v_valor || ')', ''));
+
+  begin
+    update public.pagamentos set valor_recebido = 50 where id = v_pag;
+    get diagnostics v_n = row_count;
+    v_certo := v_n = 0;
+  exception when others then v_certo := true;
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'recepção não altera o valor da baixa');
+
+  begin
+    update public.pagamentos set conferido_em = now() where id = v_pag;
+    get diagnostics v_n = row_count;
+    v_certo := v_n = 0;
+  exception when others then v_certo := true;
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'recepção não confere baixa');
+
+  begin
+    delete from public.pagamentos where id = v_pag;
+    get diagnostics v_n = row_count;
+    v_certo := v_n = 0;
+  exception when others then v_certo := true;
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'recepção não apaga baixa');
+
+  begin
+    perform public.gerar_mensalidades();
+    v_certo := false;
+  exception when others then v_certo := true;
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'recepção não roda a geração de mensalidades');
+
+  ---------------------------------------------------------------- dona
+  perform set_config('request.jwt.claims', json_build_object('sub', v_dona, 'role', 'authenticated')::text, true);
+
+  update public.pagamentos set conferido_em = now() where id = v_pag;
+  get diagnostics v_n = row_count;
+  select conferido_por::text into v_valor from public.pagamentos where id = v_pag;
+  v_rel := v_rel || public.teste_travas_linha(v_n = 1 and v_valor = v_dona::text, 'dona confere a baixa, e o banco anota que foi ela');
+
+  begin
+    update public.pagamentos set desfeito_em = now() where id = v_pag;
+    v_certo := false;
+  exception when others then v_certo := true;
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'dona não desfaz sem motivo');
+
+  update public.pagamentos set desfeito_em = now(), motivo_desfeito = 'Teste' where id = v_pag;
+  get diagnostics v_n = row_count;
+  select desfeito_por::text into v_valor from public.pagamentos where id = v_pag;
+  v_rel := v_rel || public.teste_travas_linha(v_n = 1 and v_valor = v_dona::text, 'dona desfaz com motivo, e o banco anota que foi ela');
+
+  select paga_em::text into v_valor from public.mensalidades where id = v_mens;
+  v_rel := v_rel || public.teste_travas_linha(v_valor is null, 'baixa desfeita: a mensalidade volta a não estar paga');
+
+  ---------------------------------------------------------------- administrador
+  perform set_config('role', 'postgres', true);
+
+  v_rel := v_rel || public.teste_travas_linha(
+    exists (select 1 from cron.job where jobname = 'gerar-mensalidades' and schedule = '0 6 * * *'),
+    'agendador "gerar-mensalidades" marcado para 06:00 UTC (03:00 em Brasília)');
+
+  select count(*) into v_n from pg_policies
+  where schemaname = 'storage' and tablename = 'objects'
+    and policyname in ('equipe envia comprovantes', 'equipe ve comprovantes');
+  v_rel := v_rel || public.teste_travas_linha(v_n = 2, 'balde das fotos: a equipe envia e vê');
+
+  v_rel := v_rel || public.teste_travas_linha(
+    not exists (
+      select 1 from pg_policies
+      where schemaname = 'storage' and tablename = 'objects' and cmd in ('UPDATE', 'DELETE', 'ALL')
+        and (coalesce(qual, '') like '%comprovantes%' or coalesce(with_check, '') like '%comprovantes%')),
+    'balde das fotos: ninguém troca nem apaga foto');
+
+  v_n := (length(v_rel) - length(replace(v_rel, 'FALHOU', ''))) / length('FALHOU');
+  raise exception 'RELATÓRIO DO TESTE (o "erro" é proposital: desfaz tudo o que o teste criou). % falha(s):%', v_n, v_rel;
+end
+$$;
