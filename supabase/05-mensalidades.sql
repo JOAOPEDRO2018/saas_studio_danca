@@ -12,6 +12,27 @@ as $$
 $$;
 
 ------------------------------------------------------------------------------
+-- 0. Equipe: desligar alguém sem apagar
+------------------------------------------------------------------------------
+
+-- Quem já deu baixa não pode ser apagado da equipe (o histórico precisa saber
+-- quem foi). Para tirar o acesso: update equipe set ativa = false where ...
+-- Pessoa inativa não passa nas regras de acesso e o sistema não a deixa entrar.
+alter table equipe add column if not exists ativa boolean not null default true;
+
+create or replace function public.eh_da_equipe() returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (select 1 from public.equipe where user_id = auth.uid() and ativa)
+$$;
+
+create or replace function public.eh_dona() returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select exists (select 1 from public.equipe where user_id = auth.uid() and perfil = 'dona' and ativa)
+$$;
+
+------------------------------------------------------------------------------
 -- 1. Alunas: responsável e "cobrar desde"
 ------------------------------------------------------------------------------
 
@@ -25,22 +46,49 @@ update alunas set cobrar_desde = (criada_em at time zone 'America/Sao_Paulo')::d
 alter table alunas alter column cobrar_desde set default public.hoje_no_studio();
 alter table alunas alter column cobrar_desde set not null;
 
--- Aluna reativada volta a pagar a partir de hoje: os meses em que esteve
--- inativa não são cobrados.
+-- Quem decide o "cobrar desde" é o banco, não a tela: senão alguém poderia
+-- empurrar a data para o futuro e a aluna nunca mais teria mensalidade, sem
+-- nada aparecer na tela. Para a equipe logada: no cadastro é hoje; na
+-- reativação vira hoje (os meses inativa não são cobrados); fora isso não
+-- muda. Sem pessoa logada (servidor, SQL Editor) vale o que vier, menos na
+-- reativação, que é sempre hoje.
 create or replace function public.reativar_cobranca() returns trigger
 language plpgsql set search_path = ''
 as $$
 begin
-  if not old.ativa and new.ativa then
+  if tg_op = 'UPDATE' and not old.ativa and new.ativa then
     new.cobrar_desde := public.hoje_no_studio();
+  elsif auth.uid() is not null then
+    new.cobrar_desde := case when tg_op = 'INSERT' then public.hoje_no_studio() else old.cobrar_desde end;
   end if;
   return new;
 end
 $$;
 
 drop trigger if exists reativar_cobranca on alunas;
-create trigger reativar_cobranca before update of ativa on alunas
+create trigger reativar_cobranca before insert or update on alunas
   for each row execute function public.reativar_cobranca();
+
+-- Ninguém da equipe apaga aluna (nenhuma tela apaga: quem sai fica inativa).
+-- Antes a regra era "pode tudo", e apagar a aluna levava junto, em cascata,
+-- as mensalidades em aberto dela: uma dívida podia sumir sem rastro na tela.
+drop policy if exists "equipe acessa alunas" on alunas;
+drop policy if exists "equipe le alunas" on alunas;
+create policy "equipe le alunas" on alunas
+  for select to authenticated using ((select public.eh_da_equipe()));
+drop policy if exists "equipe cadastra alunas" on alunas;
+create policy "equipe cadastra alunas" on alunas
+  for insert to authenticated with check ((select public.eh_da_equipe()));
+drop policy if exists "equipe edita alunas" on alunas;
+create policy "equipe edita alunas" on alunas
+  for update to authenticated
+  using ((select public.eh_da_equipe())) with check ((select public.eh_da_equipe()));
+
+-- E mesmo por fora (chave secreta, SQL Editor), apagar uma aluna que tem
+-- mensalidade é recusado, em vez de apagar as mensalidades junto.
+alter table mensalidades drop constraint if exists mensalidades_aluna_id_fkey;
+alter table mensalidades add constraint mensalidades_aluna_id_fkey
+  foreign key (aluna_id) references alunas (id) on delete restrict;
 
 ------------------------------------------------------------------------------
 -- 2. Geração das mensalidades
@@ -105,6 +153,9 @@ create table if not exists pagamentos (
 -- ou um duplo clique, esbarram aqui). As desfeitas não contam.
 create unique index if not exists pagamentos_um_valendo on pagamentos (mensalidade_id) where desfeito_em is null;
 
+-- Uma foto, uma baixa.
+create unique index if not exists pagamentos_comprovante_unico on pagamentos (comprovante) where comprovante is not null;
+
 alter table pagamentos enable row level security;
 
 -- Antes de gravar uma baixa nova. Roda com a permissão de quem grava (sem
@@ -123,9 +174,15 @@ begin
   if new.pago_em > public.hoje_no_studio() then
     raise exception 'A data do pagamento não pode ser no futuro.';
   end if;
-  -- A foto precisa existir de verdade no balde, não basta um texto qualquer.
+  -- A foto precisa existir de verdade no balde, não ser um arquivo vazio e ser
+  -- desta baixa: o nome dela leva o id do pagamento (AAAA/MM/<id>.jpg). Assim
+  -- a foto de uma baixa não serve de "comprovante" para outra.
   if new.forma <> 'asaas' and not exists (
-    select 1 from storage.objects where bucket_id = 'comprovantes' and name = new.comprovante
+    select 1 from storage.objects o
+    where o.bucket_id = 'comprovantes'
+      and o.name = new.comprovante
+      and o.name like '%/' || new.id::text || '.%'
+      and coalesce((o.metadata ->> 'size')::bigint, 0) > 0
   ) then
     raise exception 'Anexe a foto do comprovante.';
   end if;

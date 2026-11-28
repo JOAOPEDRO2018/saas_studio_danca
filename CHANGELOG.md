@@ -14,12 +14,15 @@ A versão fica em `web/package.json`, aparece no rodapé do menu do sistema e é
 
 - O sistema cria sozinho a mensalidade de cada mês, todo dia às 3h, com o valor e o dia de vencimento do cadastro. A aluna nova ou reativada começa a pagar no primeiro vencimento depois da entrada, e a mensalidade já aparece na hora do cadastro.
 - **Dar baixa:** pagamento recebido no studio (dinheiro, Pix ou cartão) é registrado com a foto do comprovante, que é obrigatória. A foto é reduzida no próprio celular antes de enviar.
-- **Conferência** (só a dona): as baixas ainda não conferidas, com a foto, o total por pessoa e por forma, e os botões Conferir e Desfazer (com motivo).
-- Ninguém altera nem apaga uma baixa, nem marca uma mensalidade como paga sem passar por uma baixa. As regras ficam no próprio banco.
-- Mensalidade atrasada mostra a multa de 2% (sem juros), e a baixa já sugere o valor com a multa.
+- **Conferência** (só a dona): as baixas ainda não conferidas, com a foto, o total por pessoa e por forma, e os botões Conferir e Desfazer (com motivo). Cada baixa mostra o valor devido ao lado do recebido e destaca valor a menos, multa não cobrada e pagamento registrado vários dias depois da data informada.
+- Ninguém altera nem apaga uma baixa, nem marca uma mensalidade como paga sem passar por uma baixa. Cada foto vale para uma baixa só, e a data do pagamento não pode ser futura. As regras ficam no próprio banco.
+- Ninguém da equipe apaga uma aluna (antes, apagar levava junto as mensalidades em aberto). Quem sai do studio fica inativa, como já era.
+- A data a partir da qual a aluna é cobrada é definida pelo banco, sem como ser adiada pela tela.
+- Para tirar alguém da equipe sem perder o histórico: `update equipe set ativa = false ...` (ver `web/README.md`).
+- Mensalidade atrasada mostra a multa de 2% (sem juros), calculada no centavo exato, e a baixa já sugere o valor com a multa.
 - Campo **Responsável** no cadastro da aluna.
 - O Painel soma no "Recebido no mês" o valor que entrou de fato.
-- Para atualizar: rodar `supabase/05-mensalidades.sql` no SQL Editor do Supabase.
+- Para atualizar: rodar `supabase/05-mensalidades.sql` no SQL Editor do Supabase **antes** de publicar o código (o login passa a conferir o campo `ativa` da equipe; sem ele, ninguém entra).
 
 ## 0.7.1 (27/11/2026)
 

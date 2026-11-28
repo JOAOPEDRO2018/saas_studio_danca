@@ -66,9 +66,9 @@ async function gerar(alunaId: string, pHoje: string) {
   return exigir(await admin.rpc("gerar_mensalidades", { p_aluna: alunaId, p_hoje: pHoje })) as number;
 }
 
-async function subirFoto() {
-  const caminho = `teste-verificacao/${crypto.randomUUID()}.jpg`;
-  exigir(await admin.storage.from("comprovantes").upload(caminho, jpegMinimo, { contentType: "image/jpeg" }));
+async function subirFoto(pagamentoId: string, conteudo: Buffer = jpegMinimo) {
+  const caminho = `teste-verificacao/${pagamentoId}.jpg`;
+  exigir(await admin.storage.from("comprovantes").upload(caminho, conteudo, { contentType: "image/jpeg" }));
   fotos.push(caminho);
   return caminho;
 }
@@ -111,21 +111,38 @@ try {
   const cobrarDesde = exigir(await admin.from("alunas").select("cobrar_desde").eq("id", reativada).single()).cobrar_desde;
   conferir(`reativar a aluna muda o "cobrar desde" para hoje (${hoje})`, cobrarDesde === hoje, cobrarDesde);
 
-  // Pagamentos.
-  const base = { mensalidade_id: mensalidade.id, forma: "dinheiro", valor_recebido: 122.4, registrado_por: membro.user_id };
+  // Ninguém apaga a aluna e leva junto as mensalidades em aberto.
+  const apagar = await admin.from("alunas").delete().eq("id", venceNoDia);
+  conferir("apagar aluna que tem mensalidade é recusado (23503)", apagar.error?.code === "23503", apagar.error);
 
-  let r = await admin.from("pagamentos").insert({ ...base, pago_em: hoje, comprovante: "teste-verificacao/nao-existe.jpg" });
+  // Pagamentos. Cada baixa tem a sua foto, com o id da baixa no nome.
+  const base = { mensalidade_id: mensalidade.id, forma: "dinheiro", valor_recebido: 122.4, registrado_por: membro.user_id };
+  const baixa = (id: string, campos: Record<string, unknown>) => admin.from("pagamentos").insert({ id, ...base, ...campos });
+
+  let id = crypto.randomUUID();
+  let r = await baixa(id, { pago_em: hoje, comprovante: `teste-verificacao/${id}.jpg` });
   conferir("baixa manual com foto que não está no balde é recusada", !!r.error, r.error);
 
-  const foto = await subirFoto();
-  r = await admin.from("pagamentos").insert({ ...base, pago_em: amanha, comprovante: foto });
+  id = crypto.randomUUID();
+  r = await baixa(id, { pago_em: hoje, comprovante: await subirFoto(id, Buffer.alloc(0)) });
+  conferir("baixa com arquivo vazio no lugar da foto é recusada", !!r.error, r.error);
+
+  const outra = crypto.randomUUID();
+  const fotoDeOutra = await subirFoto(outra);
+  r = await baixa(crypto.randomUUID(), { pago_em: hoje, comprovante: fotoDeOutra });
+  conferir("baixa com a foto de outra baixa é recusada", !!r.error, r.error);
+
+  id = crypto.randomUUID();
+  const foto = await subirFoto(id);
+  r = await baixa(id, { pago_em: amanha, comprovante: foto });
   conferir("data do pagamento no futuro (amanhã em Brasília) é recusada", !!r.error, r.error);
 
-  const primeiro = await admin.from("pagamentos").insert({ ...base, pago_em: hoje, comprovante: foto }).select("id").single();
+  const primeiro = await baixa(id, { pago_em: hoje, comprovante: foto }).select("id").single();
   conferir("baixa com foto e data de hoje é aceita", !primeiro.error, primeiro.error);
   conferir("a mensalidade passa a constar paga com a data do pagamento", (await pagaEm(mensalidade.id)) === hoje);
 
-  r = await admin.from("pagamentos").insert({ ...base, pago_em: hoje, comprovante: foto });
+  const segunda = crypto.randomUUID();
+  r = await baixa(segunda, { pago_em: hoje, comprovante: await subirFoto(segunda) });
   conferir("segunda baixa na mesma mensalidade é recusada (23505)", r.error?.code === "23505", r.error);
 
   const pagamentoId = primeiro.data!.id;
@@ -145,7 +162,8 @@ try {
   r = await admin.from("pagamentos").update({ conferido_em: new Date().toISOString() }).eq("id", pagamentoId);
   conferir("baixa desfeita não pode ser conferida", !!r.error, r.error);
 
-  r = await admin.from("pagamentos").insert({ ...base, forma: "pix", pago_em: hoje, comprovante: foto });
+  const nova = crypto.randomUUID();
+  r = await baixa(nova, { forma: "pix", pago_em: hoje, comprovante: await subirFoto(nova) });
   conferir("depois de desfeita, uma nova baixa é aceita", !r.error, r.error);
   conferir("e a mensalidade volta a constar paga", (await pagaEm(mensalidade.id)) === hoje);
 
@@ -163,11 +181,13 @@ try {
   );
   conferir("a baixa aparece no log como 'Teste mensalidade C, 2026-11'", logs.some((l) => l.acao === "criou"), logs);
 } finally {
-  // Limpeza: pagamentos primeiro (a mensalidade não pode ser apagada com baixa).
+  // Limpeza: pagamentos, depois mensalidades, depois alunas (o banco não deixa
+  // apagar quem ainda tem algo ligado).
   if (alunasCriadas.length > 0) {
     const mensalidades = exigir(await admin.from("mensalidades").select("id").in("aluna_id", alunasCriadas));
     const ids = mensalidades.map((m) => m.id);
     if (ids.length > 0) exigir(await admin.from("pagamentos").delete().in("mensalidade_id", ids));
+    if (ids.length > 0) exigir(await admin.from("mensalidades").delete().in("id", ids));
     exigir(await admin.from("alunas").delete().in("id", alunasCriadas));
   }
   if (fotos.length > 0) exigir(await admin.storage.from("comprovantes").remove(fotos));

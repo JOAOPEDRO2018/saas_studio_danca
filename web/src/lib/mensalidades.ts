@@ -37,13 +37,20 @@ export function situacaoDaAluna(mensalidades: Mensalidade[], hoje: Date): Situac
 }
 
 // Multa única por atraso, combinada com o studio: 2% sobre o valor, sem juros.
-export const taxaMulta = 0.02;
+const percentualMulta = 2;
+export const taxaMulta = percentualMulta / 100;
 
 // Valor a cobrar hoje: com a multa se a mensalidade está atrasada,
 // arredondado para centavos.
 export function valorComMulta(mensalidade: Mensalidade, hoje: Date): number {
   if (statusDa(mensalidade, hoje) !== "atrasada") return mensalidade.valor;
-  return Math.round(mensalidade.valor * (1 + taxaMulta) * 100) / 100;
+  return comMulta(mensalidade.valor);
+}
+
+// Valor + 2%, calculado em centavos inteiros: com números quebrados,
+// 128,75 x 1,02 daria 131,32 em vez de 131,33.
+export function comMulta(valor: number): number {
+  return Math.round((Math.round(valor * 100) * (100 + percentualMulta)) / 100) / 100;
 }
 
 // Como a mensalidade foi paga. "asaas" é o pagamento automático (Etapa 9);

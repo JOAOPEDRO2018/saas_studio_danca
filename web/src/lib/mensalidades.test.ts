@@ -37,3 +37,10 @@ test("multa arredondada para centavos", () => {
 test("mensalidade paga não tem multa", () => {
   assert.equal(valorComMulta(mensalidade({ pagaEm: new Date(2026, 10, 20) }), new Date(2026, 10, 30)), 120);
 });
+
+test("multa exata em centavos, sem erro de arredondamento", () => {
+  const atrasada = (valor: number) => valorComMulta(mensalidade({ valor }), new Date(2026, 10, 30));
+  assert.equal(atrasada(128.75), 131.33);
+  assert.equal(atrasada(33.75), 34.43);
+  assert.equal(atrasada(141.25), 144.08);
+});

@@ -21,7 +21,7 @@
    insert into equipe (user_id, nome, perfil)
    select id, 'Isabela', 'dona' from auth.users where email = 'email-da-dona@exemplo.com';
    ```
-   Para tirar o acesso de alguém: `delete from equipe where user_id = (select id from auth.users where email = '...');`. Se a pessoa já deu alguma baixa, o banco recusa: o histórico das baixas precisa saber quem foi. Ainda falta um jeito de desligar da equipe quem já deu baixas (pendência registrada para a Etapa 11, refinamento).
+   Para tirar o acesso de alguém: `update equipe set ativa = false where user_id = (select id from auth.users where email = '...');`. A pessoa deixa de entrar e de ver qualquer dado na hora, e o histórico (baixas, logs) continua mostrando quem fez. Para devolver o acesso, `ativa = true`. Não use `delete`: quem já deu baixa não pode ser apagado.
 5. Copie `.env.example` para `.env.local` (copie, não renomeie) e preencha:
    - `SUPABASE_URL`: em **Project Settings > Data API**, o campo *Project URL*, sem `/rest/v1` no final.
    - `SUPABASE_PUBLISHABLE_KEY`: em **Project Settings > API Keys**, a chave *Publishable* (começa com `sb_publishable_`).
@@ -66,6 +66,7 @@ Ninguém altera nem apaga um registro com menos de 1 ano, nem com a chave secret
 - **Etapa 10:** a rotina diária da AWS passa a chamar a mesma função antes de cobrar, e o agendamento do Supabase é desligado com `select cron.unschedule('gerar-mensalidades');`. Para ver se o agendador rodou: `select * from cron.job_run_details order by start_time desc limit 3;`.
 - **Baixa manual:** dinheiro, Pix ou cartão, sempre com foto do comprovante, que fica no balde privado `comprovantes` do Storage. Cada baixa é uma linha da tabela `pagamentos`: ninguém altera nem apaga; só a dona confere ou desfaz (com motivo), na tela **Conferência**. `mensalidades.paga_em` é preenchida pelo banco a partir da baixa que vale.
 - **Multa:** 2% uma vez só, depois do vencimento, sem juros (`taxaMulta` em `src/lib/mensalidades.ts`). Na baixa o valor vem sugerido com a multa, e a pessoa corrige se não cobrou.
+- **Travas contra desvio:** cada foto pertence a uma baixa só (o nome do arquivo leva o id da baixa) e não pode ser vazia; a data do pagamento não pode ser futura; o "cobrar desde" da aluna é definido pelo banco, não pela tela; ninguém da equipe apaga aluna, e o banco recusa apagar aluna que tem mensalidade. Na Conferência, cada baixa mostra o valor devido (com a multa, se paga depois do vencimento) ao lado do recebido, e destaca valor a menos, multa não cobrada e pagamento registrado mais de 3 dias depois da data informada.
 - **Foto sem baixa:** se a foto sobe e a gravação da baixa falha logo depois (raro), a foto fica no balde sem uso. Não atrapalha nada, e ninguém apaga foto pelo sistema.
 
 ## Observação: Cache Components

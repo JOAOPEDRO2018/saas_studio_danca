@@ -18,8 +18,9 @@ declare
   v_recepcao uuid := gen_random_uuid();
   v_aluna uuid;
   v_mens uuid;
-  v_pag uuid;
-  v_foto text := 'teste-travas/' || gen_random_uuid() || '.jpg';
+  v_pag uuid := gen_random_uuid();          -- id da baixa certa: vai no nome da foto
+  v_foto text := 'teste-travas/' || v_pag || '.jpg';
+  v_outra uuid;
   v_rel text := '';
   v_n integer;
   v_certo boolean;
@@ -40,7 +41,7 @@ begin
   values ('Aluna teste travas', '5511900000000', 10, 120) returning id into v_aluna;
   insert into public.mensalidades (aluna_id, referencia, vencimento, valor)
   values (v_aluna, '2026-01', '2026-01-10', 120) returning id into v_mens;
-  insert into storage.objects (bucket_id, name) values ('comprovantes', v_foto);
+  insert into storage.objects (bucket_id, name, metadata) values ('comprovantes', v_foto, '{"size": 1000}');
 
   ---------------------------------------------------------------- recepção
   perform set_config('request.jwt.claims', json_build_object('sub', v_recepcao, 'role', 'authenticated')::text, true);
@@ -57,6 +58,23 @@ begin
   exception when others then v_certo := true;
   end;
   v_rel := v_rel || public.teste_travas_linha(v_certo, 'recepção não apaga mensalidade');
+
+  begin
+    delete from public.alunas where id = v_aluna;
+    get diagnostics v_n = row_count;
+    v_certo := v_n = 0;
+  exception when others then v_certo := true;
+  end;
+  v_rel := v_rel || public.teste_travas_linha(v_certo, 'recepção não apaga aluna (nem as mensalidades dela junto)');
+
+  update public.alunas set cobrar_desde = '2099-01-01' where id = v_aluna;
+  select cobrar_desde::text into v_valor from public.alunas where id = v_aluna;
+  v_rel := v_rel || public.teste_travas_linha(v_valor <> '2099-01-01', 'recepção não adia o "cobrar desde" de uma aluna');
+
+  insert into public.alunas (nome, whatsapp, dia_vencimento, valor_mensalidade, cobrar_desde)
+  values ('Aluna teste travas 2', '5511900000001', 10, 120, '2099-01-01') returning id into v_outra;
+  select cobrar_desde::text into v_valor from public.alunas where id = v_outra;
+  v_rel := v_rel || public.teste_travas_linha(v_valor = public.hoje_no_studio()::text, 'aluna cadastrada pela recepção começa a pagar a partir de hoje');
 
   -- Tentativas que precisam ser recusadas (antes da baixa certa, para o
   -- motivo da recusa não ser "já tem baixa").
@@ -84,11 +102,11 @@ begin
   end;
   v_rel := v_rel || public.teste_travas_linha(v_certo, 'recepção não registra pagamento como se fosse do Asaas');
 
+  v_valor := null;  -- só guarda a mensagem de erro, se houver
   begin
-    insert into public.pagamentos (mensalidade_id, forma, valor_recebido, pago_em, comprovante)
-    values (v_mens, 'dinheiro', 122.40, public.hoje_no_studio(), v_foto)
-    returning id into v_pag;
-    v_certo := v_pag is not null;
+    insert into public.pagamentos (id, mensalidade_id, forma, valor_recebido, pago_em, comprovante)
+    values (v_pag, v_mens, 'dinheiro', 122.40, public.hoje_no_studio(), v_foto);
+    v_certo := true;
   exception when others then v_certo := false; v_valor := sqlerrm;
   end;
   v_rel := v_rel || public.teste_travas_linha(v_certo, 'recepção dá baixa com foto em nome próprio' || coalesce(' (' || v_valor || ')', ''));
@@ -154,6 +172,14 @@ begin
   v_rel := v_rel || public.teste_travas_linha(v_valor is null, 'baixa desfeita: a mensalidade volta a não estar paga');
 
   ---------------------------------------------------------------- administrador
+  perform set_config('role', 'postgres', true);
+
+  -- Recepção desligada da equipe (ativa = false) perde o acesso.
+  update public.equipe set ativa = false where user_id = v_recepcao;
+  perform set_config('request.jwt.claims', json_build_object('sub', v_recepcao, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  select count(*) into v_n from public.mensalidades;
+  v_rel := v_rel || public.teste_travas_linha(v_n = 0, 'recepção desligada da equipe não vê mais nada');
   perform set_config('role', 'postgres', true);
 
   v_rel := v_rel || public.teste_travas_linha(

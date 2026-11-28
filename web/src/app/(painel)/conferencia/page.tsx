@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Cabecalho, Carregando, Cartao, Tabela } from "@/components/ui";
-import { totaisPorPessoaEForma } from "@/lib/conferencia";
+import { analisarBaixa, totaisPorPessoaEForma, type PagamentoAConferir } from "@/lib/conferencia";
 import { listarPagamentosAConferir } from "@/lib/dados";
 import { formatarData, formatarMoeda, formatarReferencia } from "@/lib/formatar";
+import { diaEmBrasilia } from "@/lib/fuso";
 import { rotuloDaForma } from "@/lib/mensalidades";
 import { membroAtual } from "@/lib/supabase";
 import { BotoesConferencia } from "./botoes-conferencia";
@@ -40,15 +41,16 @@ async function ListaConferencia() {
         </p>
       </Cartao>
 
-      <Tabela colunas={["Aluna", "Referência", "Forma", "Valor", "Pago em", "Registrado por", "Foto", ""]}>
+      <Tabela colunas={["Aluna", "Referência", "Forma", "Devido", "Recebido", "Pago em", "Registrado", "Foto", ""]}>
         {lista.map((p) => (
           <tr key={p.id} className="align-top hover:bg-[#fdf8fa]">
             <td className="px-4 py-3 font-medium">{p.alunaNome}</td>
             <td className="px-4 py-3 text-texto-medio">{formatarReferencia(p.referencia)}</td>
             <td className="px-4 py-3">{rotuloDaForma[p.forma]}</td>
-            <td className="px-4 py-3">{formatarMoeda(p.valorRecebido)}</td>
-            <td className="px-4 py-3 text-texto-medio">{formatarData(p.pagoEm)}</td>
-            <td className="px-4 py-3 text-texto-medio">{p.registradoPor}</td>
+            <AnaliseDaBaixa baixa={p} />
+            <td className="px-4 py-3 text-texto-medio">
+              {formatarData(diaEmBrasilia(p.registradoEm))} por {p.registradoPor}
+            </td>
             <td className="px-4 py-3">
               <a href={`/conferencia/foto/${p.id}`} target="_blank" rel="noopener noreferrer" className={estiloLink}>
                 Ver foto
@@ -59,6 +61,44 @@ async function ListaConferencia() {
         ))}
       </Tabela>
     </div>
+  );
+}
+
+// Pagamento declarado mais de 3 dias antes de a baixa ser feita merece atenção:
+// pode esconder a multa (data antes do vencimento) ou dinheiro que demorou a
+// ser registrado.
+const diasParaAvisar = 3;
+
+// Colunas Devido, Recebido e Pago em, com o que a dona precisa olhar destacado.
+function AnaliseDaBaixa({ baixa }: { baixa: PagamentoAConferir }) {
+  const analise = analisarBaixa({
+    valorRecebido: baixa.valorRecebido,
+    pagoEm: baixa.pagoEm,
+    diaDoRegistro: diaEmBrasilia(baixa.registradoEm),
+    valorMensalidade: baixa.valorMensalidade,
+    vencimento: baixa.vencimento,
+  });
+  const aviso = "block text-xs font-semibold";
+  return (
+    <>
+      <td className="px-4 py-3 text-texto-medio">{formatarMoeda(analise.devido)}</td>
+      <td className="px-4 py-3">
+        {formatarMoeda(baixa.valorRecebido)}
+        {analise.multaNaoCobrada ? (
+          <span className={`${aviso} text-amber-700`}>multa não cobrada</span>
+        ) : analise.diferenca < 0 ? (
+          <span className={`${aviso} text-rose-700`}>{formatarMoeda(-analise.diferenca)} a menos</span>
+        ) : analise.diferenca > 0 ? (
+          <span className={`${aviso} text-amber-700`}>{formatarMoeda(analise.diferenca)} a mais</span>
+        ) : null}
+      </td>
+      <td className="px-4 py-3 text-texto-medio">
+        {formatarData(baixa.pagoEm)}
+        {analise.diasAteRegistro > diasParaAvisar && (
+          <span className={`${aviso} text-amber-700`}>registrada {analise.diasAteRegistro} dias depois</span>
+        )}
+      </td>
+    </>
   );
 }
 

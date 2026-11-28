@@ -57,8 +57,10 @@ export async function buscarMembro(
   cliente: ReturnType<typeof createServerClient>,
   userId: string,
 ): Promise<MembroDaEquipe | null> {
-  const { data } = await cliente.from("equipe").select("nome, perfil").eq("user_id", userId).maybeSingle();
-  return data;
+  // Pessoa desligada da equipe (ativa = false, ver supabase/05-mensalidades.sql)
+  // conta como fora da equipe.
+  const { data } = await cliente.from("equipe").select("nome, perfil, ativa").eq("user_id", userId).maybeSingle();
+  return data?.ativa ? { nome: data.nome, perfil: data.perfil } : null;
 }
 
 // Cliente sem login, só para entrar e sair (login/acoes.ts).

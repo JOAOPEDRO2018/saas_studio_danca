@@ -192,7 +192,7 @@ export async function listarPagamentosAConferir(): Promise<PagamentoAConferir[]>
       .from("pagamentos")
       .select(
         "id, mensalidade_id, forma, valor_recebido, pago_em, registrado_em, comprovante, " +
-          "equipe!pagamentos_registrado_por_fkey(nome), mensalidades(referencia, alunas(nome))",
+          "equipe!pagamentos_registrado_por_fkey(nome), mensalidades(referencia, valor, vencimento, alunas(nome))",
       )
       .is("conferido_em", null)
       .is("desfeito_em", null)
@@ -207,7 +207,7 @@ export async function listarPagamentosAConferir(): Promise<PagamentoAConferir[]>
     registrado_em: string;
     comprovante: string;
     equipe: { nome: string } | null;
-    mensalidades: { referencia: string; alunas: { nome: string } };
+    mensalidades: { referencia: string; valor: number; vencimento: string; alunas: { nome: string } };
   }[];
   return linhas.map((p) => ({
     id: p.id,
@@ -220,6 +220,8 @@ export async function listarPagamentosAConferir(): Promise<PagamentoAConferir[]>
     registradoPor: p.equipe?.nome ?? "(sem nome)",
     registradoEm: new Date(p.registrado_em),
     comprovante: p.comprovante,
+    valorMensalidade: Number(p.mensalidades.valor),
+    vencimento: lerData(p.mensalidades.vencimento),
   }));
 }
 
