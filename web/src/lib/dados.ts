@@ -28,6 +28,18 @@ export type Aluna = {
   diaVencimento: number;
   valorMensalidade: number;
   ativa: boolean;
+  // Ficha cadastral (Etapa 9). As alunas antigas podem não ter estes dados.
+  dataNascimento: Date | null;
+  cpf: string | null; // só os 11 números
+  email: string | null;
+  endereco: string | null;
+  bairro: string | null;
+  cidade: string | null;
+  uf: string | null;
+  cep: string | null; // só os 8 números
+  responsavelCpf: string | null;
+  responsavelTelefone: string | null; // como o whatsapp: "5511984521100"
+  restricaoMedica: string | null; // vazio = nenhuma
 };
 
 export type Mensalidade = {
@@ -83,7 +95,9 @@ export async function buscarTurma(id: string): Promise<Turma | null> {
   return linha ? paraTurma(linha) : null;
 }
 
-const colunasAluna = "id, nome, responsavel, whatsapp, dia_vencimento, valor_mensalidade, ativa, matriculas(turma_id)";
+// Um texto só (sem "+"): o Supabase lê a lista para saber o tipo de cada coluna.
+const colunasAluna =
+  "id, nome, responsavel, whatsapp, dia_vencimento, valor_mensalidade, ativa, data_nascimento, cpf, email, endereco, bairro, cidade, uf, cep, responsavel_cpf, responsavel_telefone, restricao_medica, matriculas(turma_id)";
 
 type LinhaAluna = {
   id: string;
@@ -93,6 +107,17 @@ type LinhaAluna = {
   dia_vencimento: number;
   valor_mensalidade: number;
   ativa: boolean;
+  data_nascimento: string | null;
+  cpf: string | null;
+  email: string | null;
+  endereco: string | null;
+  bairro: string | null;
+  cidade: string | null;
+  uf: string | null;
+  cep: string | null;
+  responsavel_cpf: string | null;
+  responsavel_telefone: string | null;
+  restricao_medica: string | null;
   matriculas: { turma_id: string }[];
 };
 
@@ -106,6 +131,17 @@ function paraAluna(a: LinhaAluna): Aluna {
     diaVencimento: a.dia_vencimento,
     valorMensalidade: Number(a.valor_mensalidade),
     ativa: a.ativa,
+    dataNascimento: a.data_nascimento ? lerData(a.data_nascimento) : null,
+    cpf: a.cpf,
+    email: a.email,
+    endereco: a.endereco,
+    bairro: a.bairro,
+    cidade: a.cidade,
+    uf: a.uf,
+    cep: a.cep,
+    responsavelCpf: a.responsavel_cpf,
+    responsavelTelefone: a.responsavel_telefone,
+    restricaoMedica: a.restricao_medica,
   };
 }
 

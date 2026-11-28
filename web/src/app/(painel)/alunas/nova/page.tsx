@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Cabecalho, Carregando } from "@/components/ui";
+import { dataIso } from "@/lib/cadastro";
 import { listarTurmas } from "@/lib/dados";
+import { hoje } from "@/lib/hoje";
 import { FormularioAluna } from "../formulario-aluna";
 
 export const metadata: Metadata = { title: "Nova aluna" };
 
 async function NovaAluna() {
-  const turmas = await listarTurmas();
-  return <FormularioAluna turmas={turmas} />;
+  const [turmas, dia] = await Promise.all([listarTurmas(), hoje()]);
+  return <FormularioAluna turmas={turmas} hojeIso={dataIso(dia)} />;
 }
 
 export default function PaginaNovaAluna() {

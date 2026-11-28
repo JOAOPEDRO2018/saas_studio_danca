@@ -41,3 +41,13 @@ export function normalizarWhatsapp(texto: string): string | null {
   if (!/^[1-9]\d9\d{8}$/.test(numero)) return null;
   return "55" + numero;
 }
+
+// "52998224725" -> "529.982.247-25"
+export function formatarCpf(cpf: string) {
+  return cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
+}
+
+// "01310100" -> "01310-100"
+export function formatarCep(cep: string) {
+  return cep.replace(/^(\d{5})(\d{3})$/, "$1-$2");
+}

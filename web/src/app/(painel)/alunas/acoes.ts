@@ -2,9 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { normalizarWhatsapp } from "@/lib/formatar";
+import { validarCadastroAluna } from "@/lib/cadastro";
 import type { EstadoFormulario } from "@/lib/formulario";
 import { valoresDo } from "@/lib/formulario";
+import { hoje } from "@/lib/hoje";
 import { diferencaDeTurmas } from "@/lib/matriculas";
 import { supabaseAdmin, supabaseDaEquipe } from "@/lib/supabase";
 
@@ -13,18 +14,17 @@ import { supabaseAdmin, supabaseDaEquipe } from "@/lib/supabase";
 export async function salvarAluna(id: string | null, _estado: EstadoFormulario, formData: FormData): Promise<EstadoFormulario> {
   // Confere o login primeiro: uma Server Action pode ser chamada sem passar pela tela.
   const db = await supabaseDaEquipe();
-  const nome = String(formData.get("nome") ?? "").trim();
-  const responsavel = String(formData.get("responsavel") ?? "").trim() || null;
-  const whatsapp = normalizarWhatsapp(String(formData.get("whatsapp") ?? ""));
+  // A ficha (dados pessoais, endereço, responsável, saúde): regras em
+  // lib/cadastro.ts. Cadastro novo exige os dados de quem paga; a edição de
+  // uma aluna antiga salva mesmo sem eles.
+  const campos = Object.fromEntries([...new Set(formData.keys())].map((chave) => [chave, String(formData.get(chave) ?? "")]));
+  const { erros, aluna: ficha } = validarCadastroAluna(campos, await hoje(), id === null);
   const diaVencimento = Number(formData.get("diaVencimento"));
   const valor = Number(String(formData.get("valorMensalidade") ?? "").replace(",", "."));
   const turmaIds = formData.getAll("turmas").map(String);
   // Aluna nova entra sempre ativa; na edição vale a caixa "Aluna ativa".
   const ativa = id ? formData.get("ativa") === "sim" : true;
 
-  const erros: Record<string, string> = {};
-  if (!nome) erros.nome = "Informe o nome da aluna.";
-  if (!whatsapp) erros.whatsapp = "Informe um celular com DDD, por exemplo (11) 98452-1100.";
   if (!Number.isInteger(diaVencimento) || diaVencimento < 1 || diaVencimento > 28) {
     erros.diaVencimento = "Escolha um dia entre 1 e 28.";
   }
@@ -45,7 +45,7 @@ export async function salvarAluna(id: string | null, _estado: EstadoFormulario, 
     estavaAtiva = atual.data.ativa;
   }
 
-  const aluna = { nome, responsavel, whatsapp, dia_vencimento: diaVencimento, valor_mensalidade: valor, ativa };
+  const aluna = { ...ficha, dia_vencimento: diaVencimento, valor_mensalidade: valor, ativa };
   const salva = id
     ? await db.from("alunas").update(aluna).eq("id", id).select("id").single()
     : await db.from("alunas").insert(aluna).select("id").single();
