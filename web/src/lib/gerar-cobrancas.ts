@@ -157,13 +157,23 @@ async function gerarUma(
     pedida_por: o.pedidaPor,
   });
   if (gravada.error?.code === "23505") {
-    // Outra pessoa (ou a rotina) gerou a desta mensalidade ao mesmo tempo: a
-    // dela vale. A que esta chamada acabou de criar no Asaas é removida.
-    if (!orfa) await cancelarCobrancaAsaas(cfg, cobranca.id);
+    await resolverConflito(admin, cfg, cobranca.id, !orfa);
     return false;
   }
   if (gravada.error) throw new Error(gravada.error.message);
   return true;
+}
+
+// A gravação esbarrou em outra (outra pessoa, ou a rotina, gerou a desta
+// mensalidade ao mesmo tempo): a dela vale. A cobrança que esta chamada criou
+// no Asaas é removida, a não ser que a outra chamada a tenha achado pela
+// referência e gravado como dela: aí apagar deixaria a tela com o link de uma
+// fatura que não existe mais.
+export async function resolverConflito(admin: SupabaseClient, cfg: ConfigAsaas, asaasId: string, criadaAgora: boolean): Promise<void> {
+  if (!criadaAgora) return;
+  const gravada = await admin.from("cobrancas").select("id").eq("asaas_id", asaasId).maybeSingle();
+  if (gravada.error) throw new Error(gravada.error.message);
+  if (!gravada.data) await cancelarCobrancaAsaas(cfg, asaasId);
 }
 
 // Um cliente do Asaas por CPF de quem paga (irmãs com o mesmo responsável).

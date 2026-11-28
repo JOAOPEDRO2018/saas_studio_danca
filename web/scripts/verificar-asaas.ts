@@ -6,11 +6,11 @@
 // mensalidades temporárias, apagadas no fim (os registros no log ficam, como
 // nos outros verificar-*.ts). Não imprime CPF nem a chave.
 import { createClient } from "@supabase/supabase-js";
-import { buscarCobrancaPorReferencia, buscarOuCriarCliente, cancelarCobrancaAsaas, configAsaas } from "../src/lib/asaas.ts";
+import { buscarCobrancaPorReferencia, buscarOuCriarCliente, cancelarCobrancaAsaas, configAsaas, criarCobrancaAsaas } from "../src/lib/asaas.ts";
 import { dataIso, normalizarCpf } from "../src/lib/cadastro.ts";
 import { vencimentoDaCobranca } from "../src/lib/cobranca.ts";
 import { diaEmBrasilia } from "../src/lib/fuso.ts";
-import { cancelarCobrancaAberta, gerarCobrancas } from "../src/lib/gerar-cobrancas.ts";
+import { cancelarCobrancaAberta, gerarCobrancas, resolverConflito } from "../src/lib/gerar-cobrancas.ts";
 
 function variavel(nome: string) {
   const valor = process.env[nome];
@@ -126,6 +126,25 @@ try {
     juntas[0].geradas + juntas[1].geradas === 1 && abertas3.length === 1 && noAsaas3.length === 1,
     { geradas: juntas.map((j) => j.geradas), abertas: abertas3.length, noAsaas: noAsaas3.length },
   );
+
+  // Corrida: A cria a cobrança X no Asaas; antes de A gravar, B acha X pela
+  // referência, adota e grava. A esbarra no conflito e NÃO pode apagar X.
+  const m7 = await novaMensalidade("2026-07");
+  const x = await criarCobrancaAsaas(cfg, {
+    cliente: cliente1,
+    valor: 131.33,
+    vencimento: vencimentoDaCobranca(hoje),
+    mensalidadeId: m7,
+    descricao: "Mensalidade teste (verificação)",
+  });
+  exigir(
+    await admin
+      .from("cobrancas")
+      .insert({ mensalidade_id: m7, asaas_id: x.id, valor: x.valor, vencimento: x.vencimento, link: x.link }),
+  );
+  await resolverConflito(admin, cfg, x.id, true);
+  const x7 = await buscarCobrancaPorReferencia(cfg, m7);
+  conferir("conflito: a cobrança que outra chamada já gravou não é apagada no Asaas", x7.length === 1 && x7[0].id === x.id, x7.length);
 
   // ------------------------------------------------------------ cancelar
   await cancelarCobrancaAberta(admin, m1, cfg);
