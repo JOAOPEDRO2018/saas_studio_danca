@@ -1,0 +1,200 @@
+// Confere, no sandbox do Asaas e no banco de verdade, a geração e o
+// cancelamento das cobranças e a função registrar_pagamento_asaas
+// (supabase/07-asaas.sql).
+// Rode dentro da pasta web:  node --env-file=.env.local scripts/verificar-asaas.ts
+// Só roda com o endereço do sandbox. Usa um CPF fictício e cria uma aluna e
+// mensalidades temporárias, apagadas no fim (os registros no log ficam, como
+// nos outros verificar-*.ts). Não imprime CPF nem a chave.
+import { createClient } from "@supabase/supabase-js";
+import { buscarCobrancaPorReferencia, buscarOuCriarCliente, cancelarCobrancaAsaas, configAsaas } from "../src/lib/asaas.ts";
+import { dataIso, normalizarCpf } from "../src/lib/cadastro.ts";
+import { vencimentoDaCobranca } from "../src/lib/cobranca.ts";
+import { diaEmBrasilia } from "../src/lib/fuso.ts";
+import { cancelarCobrancaAberta, gerarCobrancas } from "../src/lib/gerar-cobrancas.ts";
+
+function variavel(nome: string) {
+  const valor = process.env[nome];
+  if (!valor) throw new Error(`Falta ${nome} no arquivo web/.env.local.`);
+  return valor;
+}
+
+const cfg = configAsaas();
+if (!cfg.sandbox) throw new Error("Este script só roda no sandbox do Asaas (ASAAS_URL com 'sandbox').");
+const admin = createClient(variavel("SUPABASE_URL"), variavel("SUPABASE_SECRET_KEY"), { auth: { persistSession: false } });
+
+let falhas = 0;
+function conferir(descricao: string, certo: boolean, encontrado?: unknown) {
+  console.log(`${certo ? "ok     " : "FALHOU "} ${descricao}`);
+  if (!certo) {
+    falhas++;
+    if (encontrado !== undefined) console.log("        encontrado:", JSON.stringify(encontrado));
+  }
+}
+
+function exigir<T>(resposta: { data: T; error: { message: string } | null }): NonNullable<T> {
+  if (resposta.error) throw new Error(resposta.error.message);
+  return resposta.data as NonNullable<T>;
+}
+
+const hoje = diaEmBrasilia(new Date());
+const hojeIso = dataIso(hoje);
+const diasAtras = (n: number) => dataIso(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - n));
+const cpfTeste = "20000001180"; // fictício, com os dígitos verificadores certos
+if (normalizarCpf(cpfTeste) !== cpfTeste) throw new Error("CPF de teste inválido.");
+const jpegMinimo = Buffer.from(
+  "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=",
+  "base64",
+);
+
+const mensalidades: string[] = [];
+const fotos: string[] = [];
+let alunaId: string | null = null;
+
+async function novaMensalidade(referencia: string) {
+  const m = exigir(
+    await admin
+      .from("mensalidades")
+      .insert({ aluna_id: alunaId, referencia, vencimento: diasAtras(5), valor: 128.75 })
+      .select("id")
+      .single(),
+  );
+  mensalidades.push(m.id);
+  return m.id as string;
+}
+
+async function cobrancasDe(mensalidadeId: string) {
+  return exigir(await admin.from("cobrancas").select("id, asaas_id, situacao, valor, vencimento, link").eq("mensalidade_id", mensalidadeId));
+}
+
+async function pagar(asaasId: string, pagoEm: string) {
+  return exigir(await admin.rpc("registrar_pagamento_asaas", { p_asaas_id: asaasId, p_valor: 131.33, p_pago_em: pagoEm })) as string;
+}
+
+// Para antes de criar qualquer coisa se o 07-asaas.sql ainda não foi rodado.
+exigir(await admin.from("cobrancas").select("id").limit(1));
+const membro = exigir(await admin.from("equipe").select("user_id").limit(1).single());
+
+try {
+  const aluna = exigir(
+    await admin
+      .from("alunas")
+      .insert({
+        nome: "Aluna teste Asaas (verificação)",
+        whatsapp: "5511990000150",
+        data_nascimento: "1990-01-01",
+        cpf: cpfTeste,
+        dia_vencimento: 10,
+        valor_mensalidade: 128.75,
+      })
+      .select("id")
+      .single(),
+  );
+  alunaId = aluna.id as string;
+
+  // ------------------------------------------------------------ cliente
+  const pagador = { nome: "Aluna teste Asaas", cpf: cpfTeste, telefone: "11990000150", email: null };
+  const cliente1 = await buscarOuCriarCliente(cfg, pagador);
+  const cliente2 = await buscarOuCriarCliente(cfg, pagador);
+  conferir("o mesmo CPF devolve o mesmo cliente do Asaas", cliente1 === cliente2 && cliente1.startsWith("cus_"));
+
+  // ------------------------------------------------------------ gerar
+  const m1 = await novaMensalidade("2026-01");
+  const r1 = await gerarCobrancas(admin, cfg, { mensalidadeIds: [m1], pedidaPor: membro.user_id, hoje });
+  const c1 = await cobrancasDe(m1);
+  conferir("gerar pela mensalidade cria 1 cobrança", r1.geradas === 1 && c1.length === 1, { r1, linhas: c1.length });
+  conferir("valor com a multa de 2% (128,75 → 131,33)", Number(c1[0]?.valor) === 131.33, c1[0]?.valor);
+  conferir("vencimento da cobrança = hoje + 3 dias", c1[0]?.vencimento === vencimentoDaCobranca(hoje), c1[0]?.vencimento);
+  conferir("cobrança com o link da fatura", /^https:\/\//.test(c1[0]?.link ?? ""));
+
+  const r1b = await gerarCobrancas(admin, cfg, { mensalidadeIds: [m1], pedidaPor: null, hoje });
+  const abertas1 = (await cobrancasDe(m1)).filter((c) => c.situacao === "aberta");
+  conferir("gerar duas vezes a mesma mensalidade deixa uma cobrança aberta", r1b.geradas === 0 && abertas1.length === 1, r1b);
+
+  const naReferencia = await buscarCobrancaPorReferencia(cfg, m1);
+  conferir("a cobrança é achada no Asaas pela referência", naReferencia.length === 1 && naReferencia[0].id === c1[0]?.asaas_id);
+
+  // Duplo clique: duas gerações ao mesmo tempo.
+  const m3 = await novaMensalidade("2026-03");
+  const juntas = await Promise.all([
+    gerarCobrancas(admin, cfg, { mensalidadeIds: [m3], pedidaPor: null, hoje }),
+    gerarCobrancas(admin, cfg, { mensalidadeIds: [m3], pedidaPor: null, hoje }),
+  ]);
+  const abertas3 = (await cobrancasDe(m3)).filter((c) => c.situacao === "aberta");
+  const noAsaas3 = await buscarCobrancaPorReferencia(cfg, m3);
+  conferir(
+    "duas gerações ao mesmo tempo: 1 cobrança aberta e 1 só no Asaas",
+    juntas[0].geradas + juntas[1].geradas === 1 && abertas3.length === 1 && noAsaas3.length === 1,
+    { geradas: juntas.map((j) => j.geradas), abertas: abertas3.length, noAsaas: noAsaas3.length },
+  );
+
+  // ------------------------------------------------------------ cancelar
+  await cancelarCobrancaAberta(admin, m1, cfg);
+  const c1c = await cobrancasDe(m1);
+  conferir("cancelar a cobrança aberta: situação cancelada", c1c.length === 1 && c1c[0].situacao === "cancelada", c1c.map((c) => c.situacao));
+  conferir("depois de cancelar, o Asaas não acha mais pela referência", (await buscarCobrancaPorReferencia(cfg, m1)).length === 0);
+
+  // ------------------------------------------------------------ aviso de pagamento
+  conferir("aviso de cobrança desconhecida: 'desconhecida'", (await pagar("pay_nao_existe_verificacao", hojeIso)) === "desconhecida");
+
+  const m2 = await novaMensalidade("2026-02");
+  await gerarCobrancas(admin, cfg, { mensalidadeIds: [m2], pedidaPor: null, hoje });
+  const c2 = (await cobrancasDe(m2))[0];
+  const depoisDeAmanha = dataIso(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + 2));
+  conferir("aviso de pagamento: 'baixa'", (await pagar(c2.asaas_id, depoisDeAmanha)) === "baixa");
+  const p2 = exigir(await admin.from("pagamentos").select("forma, pago_em, valor_recebido").eq("mensalidade_id", m2).is("desfeito_em", null));
+  const m2Paga = exigir(await admin.from("mensalidades").select("paga_em").eq("id", m2).single());
+  conferir("a mensalidade fica paga, com baixa 'asaas'", p2.length === 1 && p2[0].forma === "asaas" && m2Paga.paga_em !== null, p2);
+  conferir("data do pagamento no futuro (fuso) vira hoje", p2[0]?.pago_em === hojeIso, p2[0]?.pago_em);
+  conferir("cobrança paga fica 'paga'", (await cobrancasDe(m2))[0].situacao === "paga");
+  conferir("aviso repetido: 'repetido', sem segunda baixa", (await pagar(c2.asaas_id, hojeIso)) === "repetido");
+  const p2b = exigir(await admin.from("pagamentos").select("id").eq("mensalidade_id", m2));
+  conferir("continua uma baixa só", p2b.length === 1, p2b.length);
+
+  // Cobrança cancelada (m1) paga, e a mensalidade sem baixa: o dinheiro entrou.
+  conferir("pagamento de cobrança cancelada sem baixa: 'baixa'", (await pagar(c1[0].asaas_id, hojeIso)) === "baixa");
+
+  // Pagamento em dobro: a mensalidade já tem baixa manual.
+  const m4 = await novaMensalidade("2026-04");
+  await gerarCobrancas(admin, cfg, { mensalidadeIds: [m4], pedidaPor: null, hoje });
+  const c4 = (await cobrancasDe(m4))[0];
+  const pagamentoId = crypto.randomUUID();
+  const foto = `teste-verificacao/${pagamentoId}.jpg`;
+  exigir(await admin.storage.from("comprovantes").upload(foto, jpegMinimo, { contentType: "image/jpeg" }));
+  fotos.push(foto);
+  exigir(
+    await admin.from("pagamentos").insert({
+      id: pagamentoId,
+      mensalidade_id: m4,
+      forma: "dinheiro",
+      valor_recebido: 131.33,
+      pago_em: hojeIso,
+      comprovante: foto,
+      registrado_por: membro.user_id,
+    }),
+  );
+  conferir("aviso de mensalidade já paga: 'em_dobro'", (await pagar(c4.asaas_id, hojeIso)) === "em_dobro");
+  const logDobro = exigir(await admin.from("logs").select("quem, descricao").eq("acao", "pagamento_em_dobro").eq("registro_id", c4.id));
+  conferir(
+    "pagamento em dobro registrado no Log da dona",
+    logDobro.length === 1 && logDobro[0].quem === "Sistema" && (logDobro[0].descricao ?? "").includes("R$ 131,33"),
+    logDobro,
+  );
+  const p4 = exigir(await admin.from("pagamentos").select("id").eq("mensalidade_id", m4).is("desfeito_em", null));
+  conferir("em dobro não grava segunda baixa", p4.length === 1, p4.length);
+} finally {
+  // Limpeza: remove no Asaas as cobranças de teste que ainda existam e apaga
+  // o que foi criado no banco.
+  if (mensalidades.length > 0) {
+    const criadas = exigir(await admin.from("cobrancas").select("asaas_id").in("mensalidade_id", mensalidades));
+    for (const c of criadas) await cancelarCobrancaAsaas(cfg, c.asaas_id).catch(() => {});
+    exigir(await admin.from("pagamentos").delete().in("mensalidade_id", mensalidades));
+    exigir(await admin.from("cobrancas").delete().in("mensalidade_id", mensalidades));
+    exigir(await admin.from("mensalidades").delete().in("id", mensalidades));
+  }
+  if (alunaId) exigir(await admin.from("alunas").delete().eq("id", alunaId));
+  exigir(await admin.from("clientes_asaas").delete().eq("cpf", cpfTeste));
+  if (fotos.length > 0) exigir(await admin.storage.from("comprovantes").remove(fotos));
+}
+
+console.log(`\n${falhas} falha(s)`);
+if (falhas > 0) process.exitCode = 1;

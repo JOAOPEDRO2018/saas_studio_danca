@@ -1,0 +1,127 @@
+import pacote from "../../package.json" with { type: "json" };
+import type { Pagador } from "./cobranca.ts";
+
+// Conversa com a API v3 do Asaas (https://docs.asaas.com). Sem "server-only"
+// para os scripts de verificação poderem usar; mesmo assim, só o servidor
+// importa este arquivo (a chave fica no servidor). A chave nunca vai para
+// log, mensagem de erro ou tela.
+
+export type ConfigAsaas = { url: string; chave: string; sandbox: boolean };
+
+// Lê ASAAS_URL e ASAAS_API_KEY. A chave começa com "$aact_", e o Next troca
+// "$alguma_coisa" no .env pelo valor de outra variável (vazio): por isso, no
+// arquivo, ela é escrita "\$aact_..." e a barra sai aqui. No console da AWS
+// não há essa troca e a chave vem sem barra; as duas formas funcionam.
+export function configAsaas(env: Record<string, string | undefined> = process.env): ConfigAsaas {
+  const exigir = (nome: string) => {
+    const valor = env[nome]?.trim();
+    if (!valor) throw new Error(`Falta ${nome} no arquivo web/.env.local (veja web/.env.example).`);
+    return valor;
+  };
+  const url = exigir("ASAAS_URL").replace(/\/+$/, "");
+  const chave = exigir("ASAAS_API_KEY").replace(/^\\\$/, "$");
+  if (!chave.startsWith("$aact_")) {
+    throw new Error("A chave do Asaas chegou cortada. No arquivo .env, escreva \\$aact_... (com a barra antes do $).");
+  }
+  return { url, chave, sandbox: url.includes("sandbox") };
+}
+
+// Erro devolvido pelo Asaas, com a explicação dele ("CPF inválido"...).
+export class ErroAsaas extends Error {
+  status: number;
+  constructor(status: number, mensagem: string) {
+    super(mensagem);
+    this.name = "ErroAsaas";
+    this.status = status;
+  }
+}
+
+async function pedido<T>(cfg: ConfigAsaas, metodo: string, caminho: string, corpo?: unknown): Promise<T> {
+  let resposta: Response;
+  try {
+    resposta = await fetch(cfg.url + caminho, {
+      method: metodo,
+      headers: {
+        access_token: cfg.chave,
+        "Content-Type": "application/json",
+        "User-Agent": `IsaDance/${pacote.version}`,
+      },
+      body: corpo === undefined ? undefined : JSON.stringify(corpo),
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch {
+    throw new ErroAsaas(0, "o Asaas não respondeu. Tente de novo em instantes.");
+  }
+  const dados = (await resposta.json().catch(() => null)) as { errors?: { description?: string }[] } | null;
+  if (!resposta.ok) {
+    throw new ErroAsaas(resposta.status, dados?.errors?.[0]?.description || `Asaas respondeu ${resposta.status}`);
+  }
+  return dados as T;
+}
+
+type Lista<T> = { data: (T & { deleted?: boolean })[] };
+type PagamentoAsaas = { id: string; invoiceUrl: string; value: number; dueDate: string; status: string };
+
+export type CobrancaAsaas = { id: string; link: string; valor: number; vencimento: string; status: string };
+
+const paraCobranca = (p: PagamentoAsaas): CobrancaAsaas => ({
+  id: p.id,
+  link: p.invoiceUrl,
+  valor: p.value,
+  vencimento: p.dueDate,
+  status: p.status,
+});
+
+// O Asaas aceita dois clientes com o mesmo CPF: procura antes de criar.
+// Notificações do Asaas desligadas: o aviso ao responsável é pelo WhatsApp do
+// studio (Etapa 10).
+export async function buscarOuCriarCliente(cfg: ConfigAsaas, p: Pagador): Promise<string> {
+  const achados = await pedido<Lista<{ id: string }>>(cfg, "GET", `/customers?cpfCnpj=${p.cpf}`);
+  const existente = achados.data.find((c) => !c.deleted);
+  if (existente) return existente.id;
+  const criado = await pedido<{ id: string }>(cfg, "POST", "/customers", {
+    name: p.nome,
+    cpfCnpj: p.cpf,
+    mobilePhone: p.telefone,
+    ...(p.email ? { email: p.email } : {}),
+    notificationDisabled: true,
+  });
+  return criado.id;
+}
+
+// As cobranças (não removidas) com essa referência externa (o id da mensalidade).
+export async function buscarCobrancaPorReferencia(cfg: ConfigAsaas, mensalidadeId: string): Promise<CobrancaAsaas[]> {
+  const achadas = await pedido<Lista<PagamentoAsaas>>(
+    cfg,
+    "GET",
+    `/payments?externalReference=${encodeURIComponent(mensalidadeId)}`,
+  );
+  return achadas.data.filter((p) => !p.deleted).map(paraCobranca);
+}
+
+// Boleto com Pix. Sem multa, juros nem desconto no Asaas: a multa de 2% já
+// está no valor.
+export async function criarCobrancaAsaas(
+  cfg: ConfigAsaas,
+  d: { cliente: string; valor: number; vencimento: string; mensalidadeId: string; descricao: string },
+): Promise<CobrancaAsaas> {
+  const criada = await pedido<PagamentoAsaas>(cfg, "POST", "/payments", {
+    customer: d.cliente,
+    billingType: "BOLETO",
+    value: d.valor,
+    dueDate: d.vencimento,
+    description: d.descricao,
+    externalReference: d.mensalidadeId,
+  });
+  return paraCobranca(criada);
+}
+
+// Remove a cobrança no Asaas. Já removida (404) conta como feito.
+export async function cancelarCobrancaAsaas(cfg: ConfigAsaas, asaasId: string): Promise<void> {
+  try {
+    await pedido(cfg, "DELETE", `/payments/${encodeURIComponent(asaasId)}`);
+  } catch (erro) {
+    if (erro instanceof ErroAsaas && erro.status === 404) return;
+    throw erro;
+  }
+}
