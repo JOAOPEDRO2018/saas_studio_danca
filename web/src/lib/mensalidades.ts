@@ -35,3 +35,24 @@ export type SituacaoAluna = "em-dia" | "atrasada";
 export function situacaoDaAluna(mensalidades: Mensalidade[], hoje: Date): SituacaoAluna {
   return mensalidades.some((m) => statusDa(m, hoje) === "atrasada") ? "atrasada" : "em-dia";
 }
+
+// Multa única por atraso, combinada com o studio: 2% sobre o valor, sem juros.
+export const taxaMulta = 0.02;
+
+// Valor a cobrar hoje: com a multa se a mensalidade está atrasada,
+// arredondado para centavos.
+export function valorComMulta(mensalidade: Mensalidade, hoje: Date): number {
+  if (statusDa(mensalidade, hoje) !== "atrasada") return mensalidade.valor;
+  return Math.round(mensalidade.valor * (1 + taxaMulta) * 100) / 100;
+}
+
+// Como a mensalidade foi paga. "asaas" é o pagamento automático (Etapa 9);
+// as outras são baixas manuais, feitas no studio.
+export type FormaPagamento = "dinheiro" | "pix" | "cartao" | "asaas";
+
+export const rotuloDaForma: Record<FormaPagamento, string> = {
+  dinheiro: "Dinheiro",
+  pix: "Pix",
+  cartao: "Cartão",
+  asaas: "Asaas",
+};

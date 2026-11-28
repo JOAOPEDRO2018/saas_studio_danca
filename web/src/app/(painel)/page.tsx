@@ -11,6 +11,10 @@ async function Resumo() {
   const mensalidades = todas.map((m) => ({ ...m, status: statusDa(m, hoje) }));
   const doMes = mensalidades.filter((m) => m.referencia === referenciaDe(hoje));
   const soma = (lista: typeof mensalidades) => lista.reduce((total, m) => total + m.valor, 0);
+  // Recebido: o que entrou de fato (com ou sem multa); sem baixa registrada
+  // (pagas antes da Etapa 8), o valor da mensalidade.
+  const somaRecebida = (lista: typeof mensalidades) =>
+    lista.reduce((total, m) => total + (m.pagamento?.valorRecebido ?? m.valor), 0);
 
   const recebido = doMes.filter((m) => m.status === "paga");
   const aReceber = doMes.filter((m) => m.status === "pendente");
@@ -21,7 +25,7 @@ async function Resumo() {
     <div className="flex flex-col gap-6">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Indicador rotulo="Alunas ativas" valor={String(alunas.filter((a) => a.ativa).length)} />
-        <Indicador rotulo="Recebido no mês" valor={formatarMoeda(soma(recebido))} detalhe={`${recebido.length} mensalidades`} />
+        <Indicador rotulo="Recebido no mês" valor={formatarMoeda(somaRecebida(recebido))} detalhe={`${recebido.length} mensalidades`} />
         <Indicador rotulo="A receber no mês" valor={formatarMoeda(soma(aReceber))} detalhe={`${aReceber.length} mensalidades`} />
         <Indicador rotulo="Em atraso" valor={formatarMoeda(soma(atrasadas))} detalhe={`${atrasadas.length} mensalidades`} destaque />
       </div>

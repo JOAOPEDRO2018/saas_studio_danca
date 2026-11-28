@@ -1,5 +1,6 @@
 import "server-only";
 import { connection } from "next/server";
+import type { FormaPagamento } from "@/lib/mensalidades";
 import { supabaseDaEquipe } from "@/lib/supabase";
 
 // Leitura das tabelas do Supabase. As telas usam só estes tipos, sem saber
@@ -35,6 +36,9 @@ export type Mensalidade = {
   vencimento: Date;
   valor: number;
   pagaEm: Date | null;
+  // A baixa que vale (a não desfeita), se houver. Mensalidades pagas antes da
+  // Etapa 8 têm pagaEm sem baixa registrada.
+  pagamento: { id: string; forma: FormaPagamento; valorRecebido: number; conferido: boolean } | null;
 };
 
 // "2026-10-05" -> 5 de outubro à meia-noite no fuso local. `new Date(texto)`
@@ -124,16 +128,53 @@ export async function listarMensalidades(): Promise<Mensalidade[]> {
   const linhas = exigir(
     await db
       .from("mensalidades")
-      .select("id, aluna_id, referencia, vencimento, valor, paga_em, alunas(nome)")
+      .select(colunasMensalidade)
       .order("vencimento", { ascending: false }),
   );
-  return linhas.map((m) => ({
+  return linhas.map(paraMensalidade);
+}
+
+// Uma mensalidade, no mesmo formato da lista (para a tela de dar baixa).
+export async function buscarMensalidade(id: string): Promise<Mensalidade | null> {
+  await connection();
+  const db = await supabaseDaEquipe();
+  if (!formatoId.test(id)) return null;
+  const linha = exigir(await db.from("mensalidades").select(colunasMensalidade).eq("id", id).maybeSingle());
+  return linha ? paraMensalidade(linha) : null;
+}
+
+const colunasMensalidade =
+  "id, aluna_id, referencia, vencimento, valor, paga_em, alunas(nome), pagamentos(id, forma, valor_recebido, conferido_em, desfeito_em)";
+
+type LinhaMensalidade = {
+  id: string;
+  aluna_id: string;
+  referencia: string;
+  vencimento: string;
+  valor: number;
+  paga_em: string | null;
+  alunas: unknown;
+  pagamentos: { id: string; forma: string; valor_recebido: number; conferido_em: string | null; desfeito_em: string | null }[];
+};
+
+function paraMensalidade(m: LinhaMensalidade): Mensalidade {
+  // Baixas desfeitas ficam no histórico; vale só a que não foi desfeita.
+  const valendo = m.pagamentos.find((p) => p.desfeito_em === null);
+  return {
     id: m.id,
     alunaId: m.aluna_id,
-    alunaNome: (m.alunas as unknown as { nome: string }).nome,
+    alunaNome: (m.alunas as { nome: string }).nome,
     referencia: m.referencia,
     vencimento: lerData(m.vencimento),
     valor: Number(m.valor),
     pagaEm: m.paga_em ? lerData(m.paga_em) : null,
-  }));
+    pagamento: valendo
+      ? {
+          id: valendo.id,
+          forma: valendo.forma as FormaPagamento,
+          valorRecebido: Number(valendo.valor_recebido),
+          conferido: valendo.conferido_em !== null,
+        }
+      : null,
+  };
 }
