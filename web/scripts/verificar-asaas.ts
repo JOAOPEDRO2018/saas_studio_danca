@@ -181,6 +181,70 @@ try {
   );
   const p4 = exigir(await admin.from("pagamentos").select("id").eq("mensalidade_id", m4).is("desfeito_em", null));
   conferir("em dobro não grava segunda baixa", p4.length === 1, p4.length);
+
+  // ------------------------------------------------------------ rota do aviso
+  // Precisa do sistema rodando (npm run dev na porta 3010, ou URL_DO_APP).
+  const rota = `${process.env.URL_DO_APP ?? "http://localhost:3010"}/api/asaas/aviso`;
+  const senha = variavel("ASAAS_WEBHOOK_TOKEN");
+  const avisar = (corpo: unknown, token?: string) =>
+    fetch(rota, {
+      method: "POST",
+      redirect: "manual",
+      headers: { "Content-Type": "application/json", ...(token === undefined ? {} : { "asaas-access-token": token }) },
+      body: typeof corpo === "string" ? corpo : JSON.stringify(corpo),
+    });
+  const pagamentoRecebido = (asaasId: string) => ({
+    id: "evt_verificacao",
+    event: "PAYMENT_RECEIVED",
+    payment: { id: asaasId, value: 131.33, billingType: "BOLETO", paymentDate: hojeIso },
+  });
+
+  const m5 = await novaMensalidade("2026-05");
+  await gerarCobrancas(admin, cfg, { mensalidadeIds: [m5], pedidaPor: null, hoje });
+  const c5 = (await cobrancasDe(m5))[0];
+
+  const semToken = await avisar(pagamentoRecebido(c5.asaas_id));
+  conferir("aviso sem token responde 401, não redireciona", semToken.status === 401, semToken.status);
+  const tokenErrado = await avisar(pagamentoRecebido(c5.asaas_id), senha + "x");
+  conferir("aviso com token errado responde 401", tokenErrado.status === 401, tokenErrado.status);
+  const pagas5 = exigir(await admin.from("pagamentos").select("id").eq("mensalidade_id", m5));
+  conferir("aviso recusado não grava nada", pagas5.length === 0, pagas5.length);
+
+  const invalido = await avisar("isto não é json", senha);
+  conferir("aviso com corpo inválido responde 200 (ignorado)", invalido.status === 200, invalido.status);
+  const outroEvento = await avisar({ event: "PAYMENT_CREATED", payment: { id: c5.asaas_id } }, senha);
+  conferir("outro evento responde 200 (ignorado)", outroEvento.status === 200, outroEvento.status);
+  const desconhecida = await avisar(pagamentoRecebido("pay_nao_existe_verificacao"), senha);
+  conferir("cobrança desconhecida responde 200", desconhecida.status === 200, desconhecida.status);
+
+  const certo = await avisar(pagamentoRecebido(c5.asaas_id), senha);
+  const p5 = exigir(await admin.from("pagamentos").select("forma").eq("mensalidade_id", m5).is("desfeito_em", null));
+  conferir("aviso certo responde 200 e dá baixa 'asaas'", certo.status === 200 && p5.length === 1 && p5[0].forma === "asaas", {
+    status: certo.status,
+    baixas: p5.length,
+  });
+  const repetido = await avisar(pagamentoRecebido(c5.asaas_id), senha);
+  const p5b = exigir(await admin.from("pagamentos").select("id").eq("mensalidade_id", m5));
+  conferir("aviso repetido responde 200, ainda uma baixa só", repetido.status === 200 && p5b.length === 1, {
+    status: repetido.status,
+    baixas: p5b.length,
+  });
+
+  // A cobrança antiga (cancelada) é paga depois que a mensalidade ganhou uma
+  // nova: a baixa vale e a nova, ainda aberta, é cancelada.
+  const m6 = await novaMensalidade("2026-06");
+  await gerarCobrancas(admin, cfg, { mensalidadeIds: [m6], pedidaPor: null, hoje });
+  const antiga = (await cobrancasDe(m6))[0];
+  await cancelarCobrancaAberta(admin, m6, cfg);
+  await gerarCobrancas(admin, cfg, { mensalidadeIds: [m6], pedidaPor: null, hoje });
+  const pagaAntiga = await avisar(pagamentoRecebido(antiga.asaas_id), senha);
+  const c6 = await cobrancasDe(m6);
+  const nova6 = c6.find((c) => c.asaas_id !== antiga.asaas_id);
+  conferir(
+    "pagamento da cobrança cancelada: baixa e a cobrança nova aberta é cancelada",
+    pagaAntiga.status === 200 && nova6?.situacao === "cancelada" && c6.length === 2,
+    { status: pagaAntiga.status, situacoes: c6.map((c) => c.situacao) },
+  );
 } finally {
   // Limpeza: remove no Asaas as cobranças de teste que ainda existam e apaga
   // o que foi criado no banco.
