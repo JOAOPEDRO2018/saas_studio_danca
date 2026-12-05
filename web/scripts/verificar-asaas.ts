@@ -373,6 +373,32 @@ try {
     geradas: rRepetida.geradas,
     proximo: rRepetida.proximo,
   });
+
+  // ------------------------------------------------------------ rota da rotina
+  // Precisa de ROTINA_TOKEN no .env.local e do sistema rodando. O pedido
+  // "certo" começa depois do último id possível: responde sem gerar nada (não
+  // mexe nas alunas de demonstração).
+  const rotaRotina = `${process.env.URL_DO_APP ?? "http://localhost:3010"}/api/rotina`;
+  const senhaRotina = variavel("ROTINA_TOKEN");
+  const chamarRotina = (corpo: string, token?: string) =>
+    fetch(rotaRotina, {
+      method: "POST",
+      redirect: "manual",
+      headers: { "Content-Type": "application/json", ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }) },
+      body: corpo,
+    });
+  conferir("rotina sem senha responde 401, não redireciona", (await chamarRotina("{}")).status === 401);
+  conferir("rotina com senha errada responde 401", (await chamarRotina("{}", senhaRotina + "x")).status === 401);
+  conferir("rotina com aPartirDe estranho responde 400", (await chamarRotina('{"aPartirDe":"abc"}', senhaRotina)).status === 400);
+  conferir("rotina com JSON inválido responde 400", (await chamarRotina("isto não é json", senhaRotina)).status === 400);
+  const fim = await chamarRotina('{"aPartirDe":"ffffffff-ffff-ffff-ffff-ffffffffffff"}', senhaRotina);
+  const corpoFim = (await fim.json().catch(() => null)) as Record<string, unknown> | null;
+  conferir(
+    "rotina com a senha certa responde 200, só com números e proximo",
+    fim.status === 200 &&
+      JSON.stringify(corpoFim) === JSON.stringify({ geradas: 0, semDados: 0, falhas: 0, foraDoTeste: 0, proximo: null }),
+    { status: fim.status, corpoFim },
+  );
 } finally {
   // Limpeza: remove no Asaas as cobranças de teste que ainda existam e apaga
   // o que foi criado no banco.
