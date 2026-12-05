@@ -143,8 +143,10 @@ Hoje a cobrança só nasce quando alguém aperta um botão na tela Mensalidades,
 - *(Decisões minhas)* **O que é falha da Lambda:** só quando o sistema não responde, responde erro (não 200) ou o
   limite de chamadas acaba antes de `proximo` vir `null`. `falhas > 0` (o Asaas recusou uma cobrança, faltou
   dado) **não** é falha da rotina: aparece na tela Mensalidades, como hoje, e a mensalidade é tentada de novo no dia
-  seguinte (até sair da janela de 30 dias). **Novas tentativas:** a Lambda fica com 0 novas tentativas próprias; o
-  agendador tenta de novo até 2 vezes, dentro de 1 hora. Repetir a rotina inteira é seguro: as já cobradas não
+  seguinte (até sair da janela de 30 dias). **Novas tentativas:** até 2, dentro de 1 hora. *(Corrigido na revisão
+  final: o agendador chama a Lambda sem esperar a resposta, então quem repete depois de um erro é a configuração de
+  invocação assíncrona da Lambda — 2 tentativas, idade máxima 1 h; a política do agendador só cobre não conseguir
+  chamar a Lambda.)* Repetir a rotina inteira é seguro: as já cobradas não
   são mais candidatas e o índice `cobrancas_uma_aberta` impede cobrança dupla.
 - **EventBridge Scheduler** `isadance-cobranca-9h`: `cron(0 9 * * ? *)`, fuso `America/Sao_Paulo`, alvo a Lambda.
 - O `README` ganha o passo a passo no console (o usuário faz; eu explico cada tela). Nunca clicar em "Ativar

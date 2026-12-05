@@ -18,7 +18,7 @@
 - Notificações ligadas: `PAYMENT_CREATED`, a `PAYMENT_OVERDUE` do dia em que vence (offset confirmado na Task 1), `PAYMENT_RECEIVED`; só `whatsappEnabledForCustomer`; tudo o mais `enabled: false`.
 - Lote (rotina e botão "Gerar cobranças atrasadas") só alunas ativas; botão de uma mensalidade, qualquer aluna.
 - Rotina às `cron(0 9 * * ? *)`, fuso `America/Sao_Paulo`, região us-east-2.
-- Lambda: máx. 12 chamadas, timeout 5 min, 0 novas tentativas próprias; Scheduler: até 2 novas tentativas em 1 h.
+- Lambda: máx. 12 chamadas, timeout 5 min, invocação assíncrona com 2 novas tentativas em 1 h (corrigido na revisão final); Scheduler: política de repetição só para falha de entrega.
 - Orçamento de tempo por chamada do lote: 15 000 ms.
 - Testes nunca usam números do sistema; scripts não imprimem dados pessoais.
 - SQL novo rodado pelo usuário antes do push. Versão 0.10.0.

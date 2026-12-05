@@ -46,3 +46,15 @@ test("configAsaas: sandbox sem variáveis continua como antes", () => {
   assert.equal(s.celularTeste, null);
   assert.equal(s.liberado, false);
 });
+
+test("configAsaas: celular de teste com zero antes do DDD é aceito; valor que não é celular é recusado", () => {
+  const z = configAsaas({ ASAAS_API_KEY: "$aact_x", ASAAS_URL: producao, ASAAS_WHATSAPP_TESTE: "011 98452-1100" });
+  assert.equal(z.celularTeste, "11984521100");
+  for (const errado of ["sim", "1133334444", "98452-1100"]) {
+    assert.throws(
+      () => configAsaas({ ASAAS_API_KEY: "$aact_x", ASAAS_URL: producao, ASAAS_WHATSAPP_TESTE: errado }),
+      { message: "ASAAS_WHATSAPP_TESTE não é um celular válido: use DDD + número, por exemplo 11984521100." },
+      errado,
+    );
+  }
+});

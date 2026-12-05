@@ -5,11 +5,15 @@
 //   node --env-file=.env.local scripts/teste-whatsapp.ts preparar
 //     → a mensalidade em aberto mais antiga dela passa a vencer ontem (ou, se
 //       não houver, cria uma com o valor do cadastro): às 9h a rotina cobra.
-//   node --env-file=.env.local scripts/teste-whatsapp.ts apagar
-//     → apaga pagamentos, cobranças, mensalidades, o cliente do Asaas guardado
-//       e a aluna. Os registros nos Logs ficam (ninguém apaga log antes de 1 ano;
-//       eles são zerados na Etapa 12).
+//   node --env-file=.env.local scripts/teste-whatsapp.ts apagar [--confirmar]
+//     → sem --confirmar, só mostra o que faria. Com --confirmar: cancela no
+//       Asaas a cobrança ainda aberta (senão o Asaas continua mandando
+//       "cobrança vencida" e o link continua pagável), depois apaga pagamentos,
+//       cobranças, mensalidades, o cliente do Asaas guardado e a aluna. Os
+//       registros nos Logs ficam (ninguém apaga log antes de 1 ano; eles são
+//       zerados na Etapa 12).
 import { createClient } from "@supabase/supabase-js";
+import { cancelarCobrancaAsaas, configAsaas } from "../src/lib/asaas.ts";
 import { dataIso } from "../src/lib/cadastro.ts";
 import { normalizarCelular } from "../src/lib/cobranca.ts";
 import { diaEmBrasilia } from "../src/lib/fuso.ts";
@@ -27,7 +31,9 @@ function exigir<T>(resposta: { data: T; error: { message: string } | null }): No
 
 const acao = process.argv[2];
 if (acao !== "preparar" && acao !== "apagar") throw new Error("Use: teste-whatsapp.ts preparar | apagar");
-const celular = normalizarCelular(variavel("ASAAS_WHATSAPP_TESTE"));
+variavel("ASAAS_WHATSAPP_TESTE");
+const cfg = configAsaas(); // valida o celular de teste com a mesma regra do sistema
+const celular = cfg.celularTeste as string;
 const admin = createClient(variavel("SUPABASE_URL"), variavel("SUPABASE_SECRET_KEY"), { auth: { persistSession: false } });
 
 const alunas = exigir(await admin.from("alunas").select("id, whatsapp, cpf, valor_mensalidade, ativa"));
@@ -63,6 +69,15 @@ if (acao === "preparar") {
   console.log(`Pronto: a mensalidade da aluna de teste vence ontem (${dataIso(ontem)}). Às 9h a rotina gera a cobrança.`);
 } else {
   const mensalidades = exigir(await admin.from("mensalidades").select("id").eq("aluna_id", aluna.id)).map((m) => m.id);
+  const vivas = mensalidades.length
+    ? exigir(await admin.from("cobrancas").select("asaas_id").in("mensalidade_id", mensalidades).in("situacao", ["aberta", "cancelamento_pendente"]))
+    : [];
+  console.log(`Aluna de teste: ${mensalidades.length} mensalidade(s), ${vivas.length} cobrança(s) aberta(s) no Asaas.`);
+  if (!process.argv.includes("--confirmar")) {
+    console.log("Nada foi alterado. Para cancelar no Asaas e apagar, rode de novo com --confirmar.");
+    process.exit(0);
+  }
+  for (const c of vivas) await cancelarCobrancaAsaas(cfg, c.asaas_id);
   if (mensalidades.length > 0) {
     exigir(await admin.from("pagamentos").delete().in("mensalidade_id", mensalidades));
     exigir(await admin.from("cobrancas").delete().in("mensalidade_id", mensalidades));

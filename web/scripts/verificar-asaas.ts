@@ -298,6 +298,8 @@ try {
     rFora.foraDoTeste === 1 && rFora.geradas === 0 && (await cobrancasDe(mFora)).length === 0,
     rFora,
   );
+  const clienteFora = exigir(await admin.from("clientes_asaas").select("cpf").eq("cpf", cpfsTeste[0]));
+  conferir("modo de teste: pagador fora do teste nem vira cliente no Asaas", clienteFora.length === 0, clienteFora.length);
 
   const alunaTeste = await novaAluna("Aluna teste do modo de teste", cpfsTeste[1], "11900000151");
   const mTeste = await novaMensalidade("2026-08", alunaTeste);
@@ -331,6 +333,18 @@ try {
     "celular trocado: o cliente do Asaas recebe o celular novo",
     rTroca.geradas === 1 && clienteAsaas.mobilePhone === "11900000153" && salvo2.telefone === "11900000153",
     { geradas: rTroca.geradas, noAsaas: clienteAsaas.mobilePhone === "11900000153", noBanco: salvo2.telefone === "11900000153" },
+  );
+
+  // Saiu do modo de teste (sandbox sem celular de teste): as notificações
+  // dela são desligadas no Asaas antes da próxima cobrança.
+  const mTeste3 = await novaMensalidade("2026-10", alunaTeste);
+  const rSemTeste = await gerarCobrancas(admin, cfg, { mensalidadeIds: [mTeste3], pedidaPor: null, hoje });
+  const salvo3 = exigir(await admin.from("clientes_asaas").select("notificacoes").eq("cpf", cpfsTeste[1]).single());
+  const notifs3 = (await doAsaas<{ data: Notif[] }>(`/customers/${salvo.asaas_id}/notifications`)).data;
+  conferir(
+    "fora do modo de teste: as notificações do cliente são desligadas no Asaas",
+    rSemTeste.geradas === 1 && salvo3.notificacoes === false && notifs3.every((n) => !n.enabled && !n.whatsappEnabledForCustomer),
+    { geradas: rSemTeste.geradas, notificacoes: salvo3.notificacoes, ligadas: notifs3.filter((n) => n.enabled).length },
   );
 
   // Lote: aluna inativa não entra; o botão da mensalidade dela gera. (O lote

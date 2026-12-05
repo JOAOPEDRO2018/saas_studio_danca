@@ -1,5 +1,6 @@
 import pacote from "../../package.json" with { type: "json" };
-import { normalizarCelular, type Pagador } from "./cobranca.ts";
+import type { Pagador } from "./cobranca.ts";
+import { normalizarWhatsapp } from "./formatar.ts";
 import type { AjusteNotificacao, NotificacaoAsaas } from "./notificacoes.ts";
 
 // Conversa com a API v3 do Asaas (https://docs.asaas.com). Sem "server-only"
@@ -28,7 +29,15 @@ export function configAsaas(env: Record<string, string | undefined> = process.en
     throw new Error("A chave do Asaas chegou cortada. No arquivo .env, escreva \\$aact_... (com a barra antes do $).");
   }
   const sandbox = url.includes("sandbox");
-  const celularTeste = env.ASAAS_WHATSAPP_TESTE?.trim() ? normalizarCelular(env.ASAAS_WHATSAPP_TESTE) : null;
+  // Mesma regra do cadastro (normalizarWhatsapp), sem o 55: assim o celular de
+  // teste casa com o da ficha. Valor que não é celular é recusado, em vez de
+  // deixar todo mundo "fora do teste" sem explicação.
+  let celularTeste: string | null = null;
+  if (env.ASAAS_WHATSAPP_TESTE?.trim()) {
+    const numero = normalizarWhatsapp(env.ASAAS_WHATSAPP_TESTE);
+    if (!numero) throw new Error("ASAAS_WHATSAPP_TESTE não é um celular válido: use DDD + número, por exemplo 11984521100.");
+    celularTeste = numero.slice(2);
+  }
   const liberado = env.ASAAS_LIBERAR_TODOS?.trim() === "sim";
   // Falha fechada: numa conta real, esquecer as variáveis não pode virar
   // "cobrar todo mundo" (as alunas de demonstração têm números do sistema).

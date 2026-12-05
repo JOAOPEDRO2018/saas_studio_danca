@@ -122,23 +122,26 @@ E-mail, SMS e ligação ficam desligados (`src/lib/notificacoes.ts`). O WhatsApp
    - na aba **Código**, troque o conteúdo do arquivo pelo de `../aws/rotina-diaria/index.mjs` (o nome do arquivo tem de ser `index.mjs`) e clique em **Deploy**;
    - **Configuração > Configuração geral > Editar**: tempo limite **5 min**;
    - **Configuração > Variáveis de ambiente**: `ROTINA_URL` = `https://main.d1q0s564s42n9c.amplifyapp.com/api/rotina` e `ROTINA_TOKEN` = a mesma senha cadastrada na Amplify;
-   - **Configuração > Invocação assíncrona > Editar**: tentativas **0** (quem tenta de novo é o agendador).
+   - **Configuração > Invocação assíncrona > Editar**: novas tentativas **2** e idade máxima do evento **1 hora**. O agendador chama a Lambda sem esperar a resposta: se o sistema estiver fora do ar ou responder erro, é a própria Lambda que tenta de novo. Repetir é seguro (o que já foi cobrado não é cobrado de novo).
    - Teste: aba **Testar** > Testar. O resultado mostra os totais (geradas, foraDoTeste...).
-2. **EventBridge** > Scheduler > Agendamentos > Criar agendamento: nome `isadance-cobranca-9h`; padrão recorrente, baseado em cron, `0 9 * * ? *`; fuso horário **America/Sao_Paulo**; janela flexível **desativada**. Destino: AWS Lambda > `isadance-rotina-diaria`. Em "Política de repetição": no máximo **2** tentativas e idade máxima do evento **1 hora**. Deixe o console criar a função (role) de permissão.
+2. **EventBridge** > Scheduler > Agendamentos > Criar agendamento: nome `isadance-cobranca-9h`; padrão recorrente, baseado em cron, `0 9 * * ? *`; fuso horário **America/Sao_Paulo**; janela flexível **desativada**. Destino: AWS Lambda > `isadance-rotina-diaria`. Em "Política de repetição": no máximo **2** tentativas e idade máxima do evento **1 hora** (essa vale só se o agendador não conseguir nem chamar a Lambda). Deixe o console criar a função (role) de permissão.
 3. Falhas (sistema fora do ar, erro): aparecem no CloudWatch da Lambda (aba **Monitorar** > Logs). Cobranças recusadas pelo Asaas ou alunas sem dados não são falha da rotina: aparecem na tela Mensalidades e são tentadas de novo no dia seguinte.
+4. Evite apertar **Gerar cobranças atrasadas** entre 9h e 9h05: se o botão e a rotina pegarem a mesma mensalidade ao mesmo tempo, o banco deixa só uma cobrança, mas o Asaas pode já ter mandado o WhatsApp da outra.
 
 Nunca clique em "Ativar recursos avançados" na conta AWS (irreversível).
 
 **Trocar de conta do Asaas** (sandbox → conta de teste → conta do studio, ou de volta):
 
+Faça longe das 9h (a rotina não pode rodar no meio da troca), nesta ordem:
+
 1. Na conta nova: gerar a chave de API **sem** permissão de saque; cadastrar uma chave Pix; inventar uma senha nova do aviso e cadastrar o webhook (`.../api/asaas/aviso`) com ela.
-2. Trocar `ASAAS_URL`, `ASAAS_API_KEY` e `ASAAS_WEBHOOK_TOKEN` no `web/.env.local` **e** no console da Amplify (o banco é um só: os dois têm de apontar para a mesma conta), com `ASAAS_WHATSAPP_TESTE` (teste) ou `ASAAS_LIBERAR_TODOS=sim` (produção).
-3. `node --env-file=.env.local scripts/trocar-conta-asaas.ts` mostra o que será esquecido; com `--confirmar`, apaga `clientes_asaas` e marca como canceladas as cobranças abertas da conta anterior.
-4. Publicar (Redeploy na Amplify).
+2. No console da Amplify: trocar `ASAAS_URL`, `ASAAS_API_KEY` e `ASAAS_WEBHOOK_TOKEN`, e pôr `ASAAS_WHATSAPP_TESTE` (teste) ou `ASAAS_LIBERAR_TODOS=sim` (produção). **Redeploy this version** e espere terminar.
+3. No `web/.env.local`, as mesmas variáveis (o banco é um só: o computador e o publicado têm de apontar para a mesma conta).
+4. Logo em seguida: `node --env-file=.env.local scripts/trocar-conta-asaas.ts` mostra o que será esquecido; com `--confirmar`, apaga `clientes_asaas` e marca como canceladas as cobranças abertas da conta anterior. **Só depois de trocar de conta**: rodado na mesma conta, deixaria cobranças vivas sem registro e a rotina cobraria de novo.
 
 O `scripts/verificar-asaas.ts` só roda no sandbox.
 
-**Teste do WhatsApp com a conta de teste:** cadastre pela tela uma aluna maior de idade, ativa, com o seu celular (o mesmo de `ASAAS_WHATSAPP_TESTE`), o seu CPF e mensalidade de R$ 5,00. Rode `node --env-file=.env.local scripts/teste-whatsapp.ts preparar` (a mensalidade passa a vencer ontem). Às 9h chega "cobrança criada"; no dia seguinte ao vencimento da cobrança (que vence 3 dias depois de criada), "cobrança vencida"; se pagar, "pagamento recebido" e a baixa automática. No fim, `teste-whatsapp.ts apagar`. Os registros dela nos Logs ficam até a Etapa 12, quando os Logs são zerados.
+**Teste do WhatsApp com a conta de teste:** cadastre pela tela uma aluna maior de idade, ativa, com o seu celular (o mesmo de `ASAAS_WHATSAPP_TESTE`), o seu CPF e mensalidade de R$ 5,00. Rode `node --env-file=.env.local scripts/teste-whatsapp.ts preparar` (a mensalidade passa a vencer ontem). Às 9h chega "cobrança criada"; no dia seguinte ao vencimento da cobrança (que vence 3 dias depois de criada), "cobrança vencida"; se pagar, "pagamento recebido" e a baixa automática. No fim, `teste-whatsapp.ts apagar` (mostra o que faria) e `teste-whatsapp.ts apagar --confirmar` (cancela no Asaas a cobrança ainda aberta e apaga). Os registros dela nos Logs ficam até a Etapa 12, quando os Logs são zerados.
 
 ## Configurações (só a dona)
 
