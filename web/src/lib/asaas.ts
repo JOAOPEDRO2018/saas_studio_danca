@@ -1,12 +1,15 @@
 import pacote from "../../package.json" with { type: "json" };
-import type { Pagador } from "./cobranca.ts";
+import { normalizarCelular, type Pagador } from "./cobranca.ts";
 
 // Conversa com a API v3 do Asaas (https://docs.asaas.com). Sem "server-only"
 // para os scripts de verificação poderem usar; mesmo assim, só o servidor
 // importa este arquivo (a chave fica no servidor). A chave nunca vai para
 // log, mensagem de erro ou tela.
 
-export type ConfigAsaas = { url: string; chave: string; sandbox: boolean };
+// `celularTeste`: modo de teste (ASAAS_WHATSAPP_TESTE), só esse celular recebe
+// cobrança e WhatsApp. `liberado`: ASAAS_LIBERAR_TODOS=sim, só na produção de
+// verdade (Etapa 12).
+export type ConfigAsaas = { url: string; chave: string; sandbox: boolean; celularTeste: string | null; liberado: boolean };
 
 // Lê ASAAS_URL e ASAAS_API_KEY. A chave começa com "$aact_", e o Next troca
 // "$alguma_coisa" no .env pelo valor de outra variável (vazio): por isso, no
@@ -23,7 +26,17 @@ export function configAsaas(env: Record<string, string | undefined> = process.en
   if (!chave.startsWith("$aact_")) {
     throw new Error("A chave do Asaas chegou cortada. No arquivo .env, escreva \\$aact_... (com a barra antes do $).");
   }
-  return { url, chave, sandbox: url.includes("sandbox") };
+  const sandbox = url.includes("sandbox");
+  const celularTeste = env.ASAAS_WHATSAPP_TESTE?.trim() ? normalizarCelular(env.ASAAS_WHATSAPP_TESTE) : null;
+  const liberado = env.ASAAS_LIBERAR_TODOS?.trim() === "sim";
+  // Falha fechada: numa conta real, esquecer as variáveis não pode virar
+  // "cobrar todo mundo" (as alunas de demonstração têm números do sistema).
+  if (!sandbox && celularTeste === null && !liberado) {
+    throw new Error(
+      "Conta real do Asaas sem modo de teste: preencha ASAAS_WHATSAPP_TESTE (ou, só na produção de verdade, ASAAS_LIBERAR_TODOS=sim).",
+    );
+  }
+  return { url, chave, sandbox, celularTeste, liberado };
 }
 
 // Erro devolvido pelo Asaas, com a explicação dele ("CPF inválido"...).

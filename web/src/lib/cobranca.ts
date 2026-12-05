@@ -21,6 +21,30 @@ export type Pagador = { nome: string; cpf: string; telefone: string; email: stri
 
 const semCodigoDoPais = (numero: string) => (numero.startsWith("55") ? numero.slice(2) : numero);
 
+// Celular só com os dígitos e sem o 55 do Brasil (DDD + número), para comparar
+// o celular de teste com o do cadastro, qualquer que seja o jeito de digitar.
+export function normalizarCelular(texto: string): string {
+  const digitos = texto.replace(/\D/g, "");
+  return digitos.startsWith("55") && digitos.length >= 12 ? digitos.slice(2) : digitos;
+}
+
+// Modo de teste (ASAAS_WHATSAPP_TESTE preenchida): só quem paga com o celular
+// de teste recebe cobrança. Sem ele, todos.
+export function podeCobrar(cfg: { celularTeste: string | null }, telefone: string): boolean {
+  return cfg.celularTeste === null || normalizarCelular(telefone) === cfg.celularTeste;
+}
+
+// As notificações do Asaas (WhatsApp) ficam ligadas para quem paga só no modo
+// de teste, para o celular de teste, ou numa conta real liberada para todos
+// (Etapa 12). No sandbox sem teste, desligadas, como na Etapa 9.
+export function notificacoesLigadas(
+  cfg: { celularTeste: string | null; sandbox: boolean; liberado: boolean },
+  telefone: string,
+): boolean {
+  if (cfg.celularTeste !== null) return normalizarCelular(telefone) === cfg.celularTeste;
+  return !cfg.sandbox && cfg.liberado;
+}
+
 // Menor de 18 anos: paga o responsável. Maior: a própria aluna. Sem data de
 // nascimento não dá para saber. `falta` diz o que precisa ser completado.
 export function quemPaga(a: DadosPagador, hoje: Date): { pagador: Pagador } | { falta: string } {

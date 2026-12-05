@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cobrancaDaTela, entraNoLote, quemPaga, valorDaCobranca, vencimentoDaCobranca, type DadosPagador } from "./cobranca.ts";
+import { cobrancaDaTela, entraNoLote, normalizarCelular, notificacoesLigadas, podeCobrar, quemPaga, valorDaCobranca, vencimentoDaCobranca, type DadosPagador } from "./cobranca.ts";
 
 const hoje = new Date(2026, 10, 28);
 
@@ -73,4 +73,26 @@ test("cobrancaDaTela: a mais recente não cancelada, com o dia da criação em B
   // 01:30 UTC de 29/11 ainda é 22:30 de 28/11 em Brasília.
   assert.deepEqual(c, { situacao: "aberta", link: "https://x/2", vencimento: new Date(2026, 11, 1), criadaEm: new Date(2026, 10, 28) });
   assert.equal(cobrancaDaTela([{ situacao: "cancelada", link: "l", vencimento: "2026-11-30", criada_em: "2026-11-29T02:00:00+00:00" }]), null);
+});
+
+test("normalizarCelular: com ou sem 55 e pontuação dá o mesmo número", () => {
+  for (const t of ["11984521100", "5511984521100", "+55 (11) 98452-1100", "(11) 98452-1100", " 55 11 98452 1100 "]) {
+    assert.equal(normalizarCelular(t), "11984521100");
+  }
+  assert.equal(normalizarCelular("1133334444"), "1133334444");
+  assert.equal(normalizarCelular("551133334444"), "1133334444");
+});
+
+test("podeCobrar: sem modo de teste cobra todos; com modo, só o celular de teste", () => {
+  assert.equal(podeCobrar({ celularTeste: null }, "11999990000"), true);
+  assert.equal(podeCobrar({ celularTeste: "11984521100" }, "5511984521100"), true);
+  assert.equal(podeCobrar({ celularTeste: "11984521100" }, "11999990000"), false);
+});
+
+test("notificacoesLigadas: teste só o celular de teste; sandbox sem teste desligada; real liberada ligada", () => {
+  assert.equal(notificacoesLigadas({ celularTeste: "11984521100", sandbox: false, liberado: false }, "11984521100"), true);
+  assert.equal(notificacoesLigadas({ celularTeste: "11984521100", sandbox: true, liberado: false }, "11999990000"), false);
+  assert.equal(notificacoesLigadas({ celularTeste: null, sandbox: true, liberado: false }, "11984521100"), false);
+  assert.equal(notificacoesLigadas({ celularTeste: null, sandbox: false, liberado: true }, "11999990000"), true);
+  assert.equal(notificacoesLigadas({ celularTeste: null, sandbox: false, liberado: false }, "11999990000"), false);
 });

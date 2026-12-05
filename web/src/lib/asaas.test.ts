@@ -14,7 +14,7 @@ test("configAsaas recusa chave cortada e tira a barra", () => {
 });
 
 test("configAsaas aceita a chave sem barra (variável do console da AWS) e reconhece produção", () => {
-  const cfg = configAsaas({ ASAAS_API_KEY: "$aact_x", ASAAS_URL: "https://api.asaas.com/v3/" });
+  const cfg = configAsaas({ ASAAS_API_KEY: "$aact_x", ASAAS_URL: "https://api.asaas.com/v3/", ASAAS_LIBERAR_TODOS: "sim" });
   assert.equal(cfg.chave, "$aact_x");
   assert.equal(cfg.sandbox, false);
   assert.equal(cfg.url, "https://api.asaas.com/v3");
@@ -23,4 +23,26 @@ test("configAsaas aceita a chave sem barra (variável do console da AWS) e recon
 test("configAsaas sem endereço ou sem chave avisa o nome da variável", () => {
   assert.throws(() => configAsaas({ ASAAS_API_KEY: "$aact_x" }), /ASAAS_URL/);
   assert.throws(() => configAsaas({ ASAAS_URL: sandbox }), /ASAAS_API_KEY/);
+});
+
+const producao = "https://api.asaas.com/v3";
+
+test("configAsaas: conta real sem modo de teste nem liberação é recusada", () => {
+  assert.throws(() => configAsaas({ ASAAS_API_KEY: "$aact_x", ASAAS_URL: producao }), /ASAAS_WHATSAPP_TESTE/);
+  assert.throws(() => configAsaas({ ASAAS_API_KEY: "$aact_x", ASAAS_URL: producao, ASAAS_LIBERAR_TODOS: "SIM, talvez" }), /ASAAS_WHATSAPP_TESTE/);
+});
+
+test("configAsaas: conta real com celular de teste ou liberada", () => {
+  const t = configAsaas({ ASAAS_API_KEY: "$aact_x", ASAAS_URL: producao, ASAAS_WHATSAPP_TESTE: "+55 (11) 98452-1100" });
+  assert.equal(t.celularTeste, "11984521100");
+  assert.equal(t.liberado, false);
+  const l = configAsaas({ ASAAS_API_KEY: "$aact_x", ASAAS_URL: producao, ASAAS_LIBERAR_TODOS: "sim" });
+  assert.equal(l.celularTeste, null);
+  assert.equal(l.liberado, true);
+});
+
+test("configAsaas: sandbox sem variáveis continua como antes", () => {
+  const s = configAsaas({ ASAAS_API_KEY: "$aact_x", ASAAS_URL: sandbox });
+  assert.equal(s.celularTeste, null);
+  assert.equal(s.liberado, false);
 });
