@@ -93,8 +93,8 @@ try {
 
   // ------------------------------------------------------------ cliente
   const pagador = { nome: "Aluna teste Asaas", cpf: cpfTeste, telefone: "11990000150", email: null };
-  const cliente1 = await buscarOuCriarCliente(cfg, pagador);
-  const cliente2 = await buscarOuCriarCliente(cfg, pagador);
+  const cliente1 = await buscarOuCriarCliente(cfg, pagador, false);
+  const cliente2 = await buscarOuCriarCliente(cfg, pagador, false);
   conferir("o mesmo CPF devolve o mesmo cliente do Asaas", cliente1 === cliente2 && cliente1.startsWith("cus_"));
 
   // ------------------------------------------------------------ gerar

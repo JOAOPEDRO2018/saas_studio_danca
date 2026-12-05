@@ -181,7 +181,7 @@ async function clienteDe(admin: SupabaseClient, cfg: ConfigAsaas, p: Pagador): P
   const salvo = await admin.from("clientes_asaas").select("asaas_id").eq("cpf", p.cpf).maybeSingle();
   if (salvo.error) throw new Error(salvo.error.message);
   if (salvo.data) return salvo.data.asaas_id as string;
-  const asaasId = await buscarOuCriarCliente(cfg, p);
+  const asaasId = await buscarOuCriarCliente(cfg, p, false);
   const gravado = await admin.from("clientes_asaas").upsert({ cpf: p.cpf, asaas_id: asaasId }, { onConflict: "cpf", ignoreDuplicates: true });
   if (gravado.error) throw new Error(gravado.error.message);
   return asaasId;

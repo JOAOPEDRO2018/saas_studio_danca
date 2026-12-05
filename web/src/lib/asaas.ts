@@ -1,5 +1,6 @@
 import pacote from "../../package.json" with { type: "json" };
 import { normalizarCelular, type Pagador } from "./cobranca.ts";
+import type { AjusteNotificacao, NotificacaoAsaas } from "./notificacoes.ts";
 
 // Conversa com a API v3 do Asaas (https://docs.asaas.com). Sem "server-only"
 // para os scripts de verificação poderem usar; mesmo assim, só o servidor
@@ -86,9 +87,10 @@ const paraCobranca = (p: PagamentoAsaas): CobrancaAsaas => ({
 });
 
 // O Asaas aceita dois clientes com o mesmo CPF: procura antes de criar.
-// Notificações do Asaas desligadas: o aviso ao responsável é pelo WhatsApp do
-// studio (Etapa 10).
-export async function buscarOuCriarCliente(cfg: ConfigAsaas, p: Pagador): Promise<string> {
+// `notificacoes` false: o cliente nasce com as notificações do Asaas
+// desligadas. Ligadas, quem escolhe quais (só WhatsApp) é ajustarNotificacoes,
+// chamada antes da primeira cobrança.
+export async function buscarOuCriarCliente(cfg: ConfigAsaas, p: Pagador, notificacoes: boolean): Promise<string> {
   const achados = await pedido<Lista<{ id: string }>>(cfg, "GET", `/customers?cpfCnpj=${p.cpf}`);
   const existente = achados.data.find((c) => !c.deleted);
   if (existente) return existente.id;
@@ -97,9 +99,36 @@ export async function buscarOuCriarCliente(cfg: ConfigAsaas, p: Pagador): Promis
     cpfCnpj: p.cpf,
     mobilePhone: p.telefone,
     ...(p.email ? { email: p.email } : {}),
-    notificationDisabled: true,
+    notificationDisabled: !notificacoes,
   });
   return criado.id;
+}
+
+// Atualiza o celular de quem paga (para o WhatsApp não ir para o número
+// antigo) e liga ou desliga as notificações do cliente.
+export async function atualizarCliente(
+  cfg: ConfigAsaas,
+  clienteId: string,
+  d: { telefone: string; notificacoes: boolean },
+): Promise<void> {
+  await pedido(cfg, "POST", `/customers/${encodeURIComponent(clienteId)}`, {
+    mobilePhone: d.telefone,
+    notificationDisabled: !d.notificacoes,
+  });
+}
+
+// As notificações do cliente (o Asaas cria as padrão junto com o cliente;
+// pela API só dá para alterá-las).
+export async function listarNotificacoes(cfg: ConfigAsaas, clienteId: string): Promise<NotificacaoAsaas[]> {
+  const lista = await pedido<Lista<NotificacaoAsaas>>(cfg, "GET", `/customers/${encodeURIComponent(clienteId)}/notifications`);
+  return lista.data
+    .filter((n) => !n.deleted)
+    .map((n) => ({ id: n.id, event: n.event, scheduleOffset: n.scheduleOffset, enabled: n.enabled }));
+}
+
+// Aplica de uma vez os ajustes (ver notificacoes.ts).
+export async function ajustarNotificacoes(cfg: ConfigAsaas, clienteId: string, ajustes: AjusteNotificacao[]): Promise<void> {
+  await pedido(cfg, "PUT", "/notifications/batch", { customer: clienteId, notifications: ajustes });
 }
 
 // As cobranças (não removidas) com essa referência externa (o id da mensalidade).
