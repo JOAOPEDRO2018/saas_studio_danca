@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { mensagemDoLote, type TotaisDoLote } from "@/lib/cobranca";
 import { gerarCobranca, gerarCobrancasAtrasadas } from "./acoes";
 
 const estiloBotao =
@@ -47,6 +48,24 @@ export function BotaoCopiarLink({ link }: { link: string }) {
   );
 }
 
+// O lote vem em partes: chama de novo com o `proximo` até acabar (no máximo
+// 20 partes) e mostra os totais somados. A pessoa clica uma vez só.
+async function gerarTodas(): Promise<string> {
+  const totais: TotaisDoLote = { geradas: 0, semDados: 0, falhas: 0, foraDoTeste: 0 };
+  let proximo: string | null = null;
+  for (let parte = 0; parte < 20; parte++) {
+    const r = await gerarCobrancasAtrasadas(proximo);
+    if ("erro" in r) return `Não foi possível gerar as cobranças: ${r.erro}`;
+    totais.geradas += r.totais.geradas;
+    totais.semDados += r.totais.semDados;
+    totais.falhas += r.totais.falhas;
+    totais.foraDoTeste += r.totais.foraDoTeste;
+    proximo = r.proximo;
+    if (proximo === null) return mensagemDoLote(totais);
+  }
+  return `${mensagemDoLote(totais)} Ainda há mensalidades: clique de novo.`;
+}
+
 export function BotaoGerarAtrasadas() {
   const [pendente, iniciar] = useTransition();
   const [mensagem, setMensagem] = useState<string | null>(null);
@@ -54,7 +73,7 @@ export function BotaoGerarAtrasadas() {
     <div className="flex flex-col items-end gap-1">
       <button type="button" disabled={pendente}
         className="h-10 rounded-lg bg-marca px-4 text-sm font-semibold text-white hover:bg-marca-escura disabled:opacity-60"
-        onClick={() => iniciar(async () => setMensagem((await gerarCobrancasAtrasadas()).mensagem))}>
+        onClick={() => iniciar(async () => setMensagem(await gerarTodas()))}>
         {pendente ? "Gerando…" : "Gerar cobranças atrasadas"}
       </button>
       <p role="status" className="max-w-72 text-right text-sm text-texto-medio">{mensagem}</p>

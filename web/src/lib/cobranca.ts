@@ -110,3 +110,17 @@ export function cobrancaDaTela(
     criadaEm: diaEmBrasilia(new Date(c.criada_em)),
   };
 }
+
+// Totais de um lote ("Gerar cobranças atrasadas"), somados entre as partes.
+export type TotaisDoLote = { geradas: number; semDados: number; falhas: number; foraDoTeste: number };
+
+export function mensagemDoLote(t: TotaisDoLote): string {
+  if (t.geradas === 0 && t.semDados === 0 && t.falhas === 0 && t.foraDoTeste === 0) {
+    return "Nenhuma mensalidade atrasada dos últimos 30 dias sem cobrança.";
+  }
+  let mensagem = `${t.geradas} cobrança(s) gerada(s).`;
+  if (t.semDados > 0) mensagem += ` ${t.semDados} sem os dados de quem paga.`;
+  if (t.falhas > 0) mensagem += ` ${t.falhas} com erro no Asaas, tente de novo.`;
+  if (t.foraDoTeste > 0) mensagem += ` ${t.foraDoTeste} fora do modo de teste.`;
+  return mensagem;
+}

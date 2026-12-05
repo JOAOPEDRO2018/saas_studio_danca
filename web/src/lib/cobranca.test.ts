@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cobrancaDaTela, entraNoLote, normalizarCelular, notificacoesLigadas, podeCobrar, quemPaga, valorDaCobranca, vencimentoDaCobranca, type DadosPagador } from "./cobranca.ts";
+import { cobrancaDaTela, entraNoLote, mensagemDoLote, normalizarCelular, notificacoesLigadas, podeCobrar, quemPaga, valorDaCobranca, vencimentoDaCobranca, type DadosPagador } from "./cobranca.ts";
 
 const hoje = new Date(2026, 10, 28);
 
@@ -95,4 +95,16 @@ test("notificacoesLigadas: teste só o celular de teste; sandbox sem teste desli
   assert.equal(notificacoesLigadas({ celularTeste: null, sandbox: true, liberado: false }, "11984521100"), false);
   assert.equal(notificacoesLigadas({ celularTeste: null, sandbox: false, liberado: true }, "11999990000"), true);
   assert.equal(notificacoesLigadas({ celularTeste: null, sandbox: false, liberado: false }, "11999990000"), false);
+});
+
+test("mensagemDoLote: nada a fazer", () => {
+  assert.equal(mensagemDoLote({ geradas: 0, semDados: 0, falhas: 0, foraDoTeste: 0 }), "Nenhuma mensalidade atrasada dos últimos 30 dias sem cobrança.");
+});
+
+test("mensagemDoLote: soma de tudo, com o modo de teste", () => {
+  assert.equal(
+    mensagemDoLote({ geradas: 2, semDados: 1, falhas: 1, foraDoTeste: 3 }),
+    "2 cobrança(s) gerada(s). 1 sem os dados de quem paga. 1 com erro no Asaas, tente de novo. 3 fora do modo de teste.",
+  );
+  assert.equal(mensagemDoLote({ geradas: 0, semDados: 0, falhas: 0, foraDoTeste: 3 }), "0 cobrança(s) gerada(s). 3 fora do modo de teste.");
 });
