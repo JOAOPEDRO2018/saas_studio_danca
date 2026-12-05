@@ -49,12 +49,34 @@ const jpegMinimo = Buffer.from(
 const mensalidades: string[] = [];
 const fotos: string[] = [];
 let alunaId: string | null = null;
+const outrasAlunas: string[] = [];
+// Etapa 10a: CPFs e celulares fictícios das alunas do modo de teste.
+const cpfsTeste = ["20000002151", "20000003123", "20000004103", "20000005177"];
 
-async function novaMensalidade(referencia: string) {
+async function novaAluna(nome: string, cpf: string, celular: string, ativa = true) {
+  const a = exigir(
+    await admin
+      .from("alunas")
+      .insert({ nome, whatsapp: `55${celular}`, data_nascimento: "1990-01-01", cpf, dia_vencimento: 10, valor_mensalidade: 128.75, ativa })
+      .select("id")
+      .single(),
+  );
+  outrasAlunas.push(a.id as string);
+  return a.id as string;
+}
+
+// Lê do Asaas, direto, o que o sistema não guarda (celular do cliente e os
+// canais de cada notificação).
+async function doAsaas<T>(caminho: string): Promise<T> {
+  const r = await fetch(cfg.url + caminho, { headers: { access_token: cfg.chave, "User-Agent": "IsaDance/verificacao" } });
+  return (await r.json()) as T;
+}
+
+async function novaMensalidade(referencia: string, aluna: string | null = alunaId) {
   const m = exigir(
     await admin
       .from("mensalidades")
-      .insert({ aluna_id: alunaId, referencia, vencimento: diasAtras(5), valor: 128.75 })
+      .insert({ aluna_id: aluna, referencia, vencimento: diasAtras(5), valor: 128.75 })
       .select("id")
       .single(),
   );
@@ -264,6 +286,93 @@ try {
     pagaAntiga.status === 200 && nova6?.situacao === "cancelada" && c6.length === 2,
     { status: pagaAntiga.status, situacoes: c6.map((c) => c.situacao) },
   );
+
+  // ------------------------------------------------------------ Etapa 10a
+  // Modo de teste: só o celular de teste recebe cobrança (e WhatsApp).
+  const alunaFora = await novaAluna("Aluna teste fora do modo de teste", cpfsTeste[0], "11900000152");
+  const mFora = await novaMensalidade("2026-08", alunaFora);
+  const comTeste = (celular: string) => ({ ...cfg, celularTeste: celular });
+  const rFora = await gerarCobrancas(admin, comTeste("11900000151"), { mensalidadeIds: [mFora], pedidaPor: null, hoje });
+  conferir(
+    "modo de teste: pagador fora do teste não gera cobrança e conta em foraDoTeste",
+    rFora.foraDoTeste === 1 && rFora.geradas === 0 && (await cobrancasDe(mFora)).length === 0,
+    rFora,
+  );
+
+  const alunaTeste = await novaAluna("Aluna teste do modo de teste", cpfsTeste[1], "11900000151");
+  const mTeste = await novaMensalidade("2026-08", alunaTeste);
+  const rTeste = await gerarCobrancas(admin, comTeste("11900000151"), { mensalidadeIds: [mTeste], pedidaPor: null, hoje });
+  const salvo = exigir(await admin.from("clientes_asaas").select("asaas_id, telefone, notificacoes").eq("cpf", cpfsTeste[1]).single());
+  type Notif = { event: string; scheduleOffset: number; enabled: boolean; whatsappEnabledForCustomer?: boolean; emailEnabledForCustomer: boolean; smsEnabledForCustomer: boolean; phoneCallEnabledForCustomer: boolean; emailEnabledForProvider: boolean; smsEnabledForProvider: boolean };
+  const notifs = (await doAsaas<{ data: Notif[] }>(`/customers/${salvo.asaas_id}/notifications`)).data;
+  const ligadas = notifs.filter((n) => n.enabled).map((n) => `${n.event}/${n.scheduleOffset}`).sort();
+  const soWhatsapp = notifs.every(
+    (n) =>
+      !n.emailEnabledForCustomer && !n.smsEnabledForCustomer && !n.phoneCallEnabledForCustomer && !n.emailEnabledForProvider && !n.smsEnabledForProvider &&
+      Boolean(n.whatsappEnabledForCustomer) === n.enabled,
+  );
+  conferir(
+    "modo de teste: o celular de teste gera, e o cliente fica com as 3 notificações só por WhatsApp",
+    rTeste.geradas === 1 &&
+      salvo.notificacoes === true &&
+      salvo.telefone === "11900000151" &&
+      soWhatsapp &&
+      JSON.stringify(ligadas) === JSON.stringify(["PAYMENT_CREATED/0", "PAYMENT_OVERDUE/0", "PAYMENT_RECEIVED/0"]),
+    { rTeste, salvo: { telefone: salvo.telefone, notificacoes: salvo.notificacoes }, ligadas, soWhatsapp },
+  );
+
+  // Celular trocado na ficha: o cliente do Asaas recebe o novo antes da próxima cobrança.
+  exigir(await admin.from("alunas").update({ whatsapp: "5511900000153" }).eq("id", alunaTeste));
+  const mTeste2 = await novaMensalidade("2026-09", alunaTeste);
+  const rTroca = await gerarCobrancas(admin, comTeste("11900000153"), { mensalidadeIds: [mTeste2], pedidaPor: null, hoje });
+  const clienteAsaas = await doAsaas<{ mobilePhone: string | null }>(`/customers/${salvo.asaas_id}`);
+  const salvo2 = exigir(await admin.from("clientes_asaas").select("telefone").eq("cpf", cpfsTeste[1]).single());
+  conferir(
+    "celular trocado: o cliente do Asaas recebe o celular novo",
+    rTroca.geradas === 1 && clienteAsaas.mobilePhone === "11900000153" && salvo2.telefone === "11900000153",
+    { geradas: rTroca.geradas, noAsaas: clienteAsaas.mobilePhone === "11900000153", noBanco: salvo2.telefone === "11900000153" },
+  );
+
+  // Lote: aluna inativa não entra; o botão da mensalidade dela gera. (O lote
+  // roda em modo de teste: as alunas de demonstração ficam fora do teste.)
+  const alunaInativa = await novaAluna("Aluna teste inativa", cpfsTeste[2], "11900000154", false);
+  const mInativa = await novaMensalidade("2026-08", alunaInativa);
+  const rLoteInativa = await gerarCobrancas(admin, comTeste("11900000154"), { pedidaPor: null, hoje });
+  const semCobranca = (await cobrancasDe(mInativa)).length === 0;
+  const rBotaoInativa = await gerarCobrancas(admin, comTeste("11900000154"), { mensalidadeIds: [mInativa], pedidaPor: null, hoje });
+  conferir(
+    "lote: aluna inativa não entra; o botão da mensalidade dela gera",
+    rLoteInativa.geradas === 0 && semCobranca && rBotaoInativa.geradas === 1,
+    { lote: rLoteInativa.geradas, botao: rBotaoInativa.geradas },
+  );
+
+  // Cursor: com orçamento 0, uma candidata por chamada, até proximo = null.
+  const alunaCursor = await novaAluna("Aluna teste do cursor", cpfsTeste[3], "11900000155");
+  const mCursor = [await novaMensalidade("2026-08", alunaCursor), await novaMensalidade("2026-09", alunaCursor)];
+  let proximo: string | null = null;
+  let chamadas = 0;
+  let geradasCursor = 0;
+  let umaPorChamada = true;
+  do {
+    const r = await gerarCobrancas(admin, comTeste("11900000155"), { pedidaPor: null, hoje, aPartirDe: proximo, orcamentoMs: 0 });
+    const tentadas = r.geradas + r.semDados.length + r.falhas.length + r.foraDoTeste;
+    if (r.proximo !== null && tentadas !== 1) umaPorChamada = false;
+    geradasCursor += r.geradas;
+    proximo = r.proximo;
+    chamadas++;
+  } while (proximo !== null && chamadas < 200);
+  const abertasCursor = await Promise.all(mCursor.map(async (id) => (await cobrancasDe(id)).filter((c) => c.situacao === "aberta").length));
+  conferir(
+    "cursor: orcamentoMs 0 tenta uma por chamada e a última devolve proximo null",
+    proximo === null && chamadas > 1 && umaPorChamada && geradasCursor === 2 && abertasCursor.every((n) => n === 1),
+    { chamadas, geradasCursor, umaPorChamada, abertasCursor },
+  );
+
+  const rRepetida = await gerarCobrancas(admin, comTeste("11900000155"), { pedidaPor: null, hoje });
+  conferir("rotina repetida no mesmo dia gera 0", rRepetida.geradas === 0 && rRepetida.proximo === null, {
+    geradas: rRepetida.geradas,
+    proximo: rRepetida.proximo,
+  });
 } finally {
   // Limpeza: remove no Asaas as cobranças de teste que ainda existam e apaga
   // o que foi criado no banco.
@@ -275,7 +384,8 @@ try {
     exigir(await admin.from("mensalidades").delete().in("id", mensalidades));
   }
   if (alunaId) exigir(await admin.from("alunas").delete().eq("id", alunaId));
-  exigir(await admin.from("clientes_asaas").delete().eq("cpf", cpfTeste));
+  if (outrasAlunas.length > 0) exigir(await admin.from("alunas").delete().in("id", outrasAlunas));
+  exigir(await admin.from("clientes_asaas").delete().in("cpf", [cpfTeste, ...cpfsTeste]));
   if (fotos.length > 0) exigir(await admin.storage.from("comprovantes").remove(fotos));
 }
 
