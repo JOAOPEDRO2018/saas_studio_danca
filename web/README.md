@@ -92,13 +92,53 @@ A cobrança das mensalidades atrasadas é um boleto com Pix do Asaas. Nesta etap
 
 **Como funciona:**
 
-- **Quem paga:** menor de 18 anos, o responsável; maior, a própria aluna (`quemPaga` em `src/lib/cobranca.ts`). Um cliente do Asaas por CPF (`clientes_asaas`), com as notificações do Asaas desligadas: o aviso ao responsável é pelo WhatsApp do studio.
-- **Gerar:** botão **Gerar cobrança** (qualquer atrasada) ou **Gerar cobranças atrasadas** (as que venceram nos últimos 30 dias), na tela Mensalidades. Valor com a multa de 2%, vencimento em 3 dias. As duas usam `gerarCobrancas` (`src/lib/gerar-cobrancas.ts`), a mesma função que a rotina diária da Etapa 10 vai chamar. No máximo uma cobrança viva por mensalidade (índice `cobrancas_uma_aberta`); se uma tentativa cair no meio, a próxima acha a cobrança no Asaas pela referência (o id da mensalidade).
+- **Quem paga:** menor de 18 anos, o responsável; maior, a própria aluna (`quemPaga` em `src/lib/cobranca.ts`). Um cliente do Asaas por CPF (`clientes_asaas`, que guarda também o celular e se as notificações ficaram ligadas). As notificações (WhatsApp) seguem a seção "Rotina diária e WhatsApp".
+- **Gerar:** botão **Gerar cobrança** (qualquer atrasada) ou **Gerar cobranças atrasadas** (as que venceram nos últimos 30 dias, só de alunas ativas), na tela Mensalidades. Valor com a multa de 2%, vencimento em 3 dias. As duas usam `gerarCobrancas` (`src/lib/gerar-cobrancas.ts`), a mesma função que a rotina diária da Etapa 10 vai chamar. No máximo uma cobrança viva por mensalidade (índice `cobrancas_uma_aberta`); se uma tentativa cair no meio, a próxima acha a cobrança no Asaas pela referência (o id da mensalidade).
 - **Aviso de pagamento:** `src/app/api/asaas/aviso/route.ts` confere a senha (senão 401) e chama `registrar_pagamento_asaas` (`07-asaas.sql`), que dá a baixa "Asaas", ignora aviso repetido ou registra no Log o **pagamento em dobro** (mensalidade que já tinha baixa: a dona devolve pelo painel do Asaas). Responde 200 a todo aviso aceito, porque o Asaas pausa a fila depois de 15 falhas. Esse endereço fica fora do login no `proxy.ts`.
 - **Baixa manual com cobrança aberta:** a cobrança é cancelada no Asaas. Se o Asaas não responder, ela fica "cancelamento pendente" e é tentada de novo a cada **Gerar cobranças atrasadas**.
 - **Baixa do Asaas** não pode ser desfeita pelo sistema; estorno é pelo painel do Asaas.
 - **Simular um pagamento no sandbox:** na cobrança, "Confirmar recebimento em dinheiro". Em produção, recebido em dinheiro **não** dá baixa (o que é recebido no studio tem baixa manual com foto); no sandbox é aceito porque é o único jeito de simular.
-- **Produção (Etapa 12):** a conta real do Asaas é aberta no nome da dona do studio (é para ela que o dinheiro vai), e só mudam `ASAAS_URL` (`https://api.asaas.com/v3`) e `ASAAS_API_KEY`.
+- **Produção (Etapa 12):** a conta real do Asaas é aberta no nome da dona do studio (é para ela que o dinheiro vai). A troca segue "Trocar de conta do Asaas", abaixo, com `ASAAS_LIBERAR_TODOS=sim` e `ASAAS_WHATSAPP_TESTE` vazia.
+
+## Rotina diária e WhatsApp
+
+**O que acontece:** todo dia às 9h (Brasília), o agendador da AWS chama a Lambda `isadance-rotina-diaria`, que chama `POST /api/rotina` (`src/app/api/rotina/route.ts`). O sistema gera as cobranças das mensalidades atrasadas dos últimos 30 dias, de alunas ativas (a mesma `gerarCobrancas` do botão), e o **Asaas manda o WhatsApp** a quem paga:
+
+- **cobrança criada**, com o link do boleto/Pix;
+- **cobrança vencida**, uma vez, no dia seguinte ao vencimento da cobrança (3 dias para pagar);
+- **pagamento recebido**, que vale como recibo.
+
+E-mail, SMS e ligação ficam desligados (`src/lib/notificacoes.ts`). O WhatsApp custa R$ 0,55 por mensagem entregue (o sandbox não envia WhatsApp).
+
+**Em partes:** o servidor da Amplify tem limite de tempo por pedido. Cada chamada trabalha até 15 s e devolve `proximo` (o id da última mensalidade tentada); a Lambda chama de novo com `{"aPartirDe": proximo}` até vir `null`. O botão "Gerar cobranças atrasadas" faz o mesmo sozinho. Cada mensalidade é tentada uma vez por rodada; rodar duas vezes no mesmo dia não duplica nada.
+
+**Senha:** o endereço só aceita `Authorization: Bearer <ROTINA_TOKEN>` (senão 401) e fica fora do login no `proxy.ts`. Responde só números, nunca nomes.
+
+**Modo de teste (`ASAAS_WHATSAPP_TESTE`):** preenchida com um celular, só quem paga com esse celular recebe cobrança e WhatsApp; as outras alunas aparecem como "fora do modo de teste" e nada vai ao Asaas. Numa conta real do Asaas, sem essa variável e sem `ASAAS_LIBERAR_TODOS=sim`, o sistema **não cobra ninguém** (erro "Conta real do Asaas sem modo de teste"). Antes de cada cobrança, o sistema confere se o celular de quem paga mudou: se mudou, atualiza o cliente no Asaas, para o WhatsApp não ir para o número antigo.
+
+**Montar na AWS (console, região Ohio; uma vez):**
+
+1. **Lambda** > Criar função > "Criar do zero": nome `isadance-rotina-diaria`, runtime Node.js (a versão mais nova oferecida), arquitetura arm64. Depois de criada:
+   - na aba **Código**, troque o conteúdo do arquivo pelo de `../aws/rotina-diaria/index.mjs` (o nome do arquivo tem de ser `index.mjs`) e clique em **Deploy**;
+   - **Configuração > Configuração geral > Editar**: tempo limite **5 min**;
+   - **Configuração > Variáveis de ambiente**: `ROTINA_URL` = `https://main.d1q0s564s42n9c.amplifyapp.com/api/rotina` e `ROTINA_TOKEN` = a mesma senha cadastrada na Amplify;
+   - **Configuração > Invocação assíncrona > Editar**: tentativas **0** (quem tenta de novo é o agendador).
+   - Teste: aba **Testar** > Testar. O resultado mostra os totais (geradas, foraDoTeste...).
+2. **EventBridge** > Scheduler > Agendamentos > Criar agendamento: nome `isadance-cobranca-9h`; padrão recorrente, baseado em cron, `0 9 * * ? *`; fuso horário **America/Sao_Paulo**; janela flexível **desativada**. Destino: AWS Lambda > `isadance-rotina-diaria`. Em "Política de repetição": no máximo **2** tentativas e idade máxima do evento **1 hora**. Deixe o console criar a função (role) de permissão.
+3. Falhas (sistema fora do ar, erro): aparecem no CloudWatch da Lambda (aba **Monitorar** > Logs). Cobranças recusadas pelo Asaas ou alunas sem dados não são falha da rotina: aparecem na tela Mensalidades e são tentadas de novo no dia seguinte.
+
+Nunca clique em "Ativar recursos avançados" na conta AWS (irreversível).
+
+**Trocar de conta do Asaas** (sandbox → conta de teste → conta do studio, ou de volta):
+
+1. Na conta nova: gerar a chave de API **sem** permissão de saque; cadastrar uma chave Pix; inventar uma senha nova do aviso e cadastrar o webhook (`.../api/asaas/aviso`) com ela.
+2. Trocar `ASAAS_URL`, `ASAAS_API_KEY` e `ASAAS_WEBHOOK_TOKEN` no `web/.env.local` **e** no console da Amplify (o banco é um só: os dois têm de apontar para a mesma conta), com `ASAAS_WHATSAPP_TESTE` (teste) ou `ASAAS_LIBERAR_TODOS=sim` (produção).
+3. `node --env-file=.env.local scripts/trocar-conta-asaas.ts` mostra o que será esquecido; com `--confirmar`, apaga `clientes_asaas` e marca como canceladas as cobranças abertas da conta anterior.
+4. Publicar (Redeploy na Amplify).
+
+O `scripts/verificar-asaas.ts` só roda no sandbox.
+
+**Teste do WhatsApp com a conta de teste:** cadastre pela tela uma aluna maior de idade, ativa, com o seu celular (o mesmo de `ASAAS_WHATSAPP_TESTE`), o seu CPF e mensalidade de R$ 5,00. Rode `node --env-file=.env.local scripts/teste-whatsapp.ts preparar` (a mensalidade passa a vencer ontem). Às 9h chega "cobrança criada"; no dia seguinte ao vencimento da cobrança (que vence 3 dias depois de criada), "cobrança vencida"; se pagar, "pagamento recebido" e a baixa automática. No fim, `teste-whatsapp.ts apagar`. Os registros dela nos Logs ficam até a Etapa 12, quando os Logs são zerados.
 
 ## Configurações (só a dona)
 
@@ -124,8 +164,8 @@ O servidor da AWS roda em UTC (3 horas à frente de Brasília). Toda lógica de 
 
 O sistema roda na **AWS Amplify Hosting**, no projeto "Blank Slate" da conta AWS (nova experiência da AWS, região **Ohio, `us-east-2`**, fixa pelo país do cadastro). Endereço: https://main.d1q0s564s42n9c.amplifyapp.com
 
-- **Como publica:** a cada push na branch `main`, a Amplify baixa o repositório e segue a receita do `../amplify.yml`: Node 22, `npm ci`, confere se as chaves do Supabase e do Asaas existem, grava as chaves no `.env.production` e roda `npm run build`. Leva uns 5 minutos.
-- **Chaves:** ficam no console da Amplify, em **Hosting > Environment variables**: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `ASAAS_URL`, `ASAAS_API_KEY` (sem a barra antes do `$`) e `ASAAS_WEBHOOK_TOKEN`, sem aspas. A `AMPLIFY_MONOREPO_APP_ROOT=web` a Amplify cria sozinha. Para trocar uma chave: mude o valor lá e faça um novo deploy (**Redeploy this version**), porque o valor é gravado na hora do build.
+- **Como publica:** a cada push na branch `main`, a Amplify baixa o repositório e segue a receita do `../amplify.yml`: Node 22, `npm ci`, confere se as chaves do Supabase, do Asaas e da rotina existem, grava as chaves no `.env.production` e roda `npm run build`. Leva uns 5 minutos.
+- **Chaves:** ficam no console da Amplify, em **Hosting > Environment variables**: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `ASAAS_URL`, `ASAAS_API_KEY` (sem a barra antes do `$`), `ASAAS_WEBHOOK_TOKEN` e `ROTINA_TOKEN`, sem aspas; e, conforme a conta do Asaas, `ASAAS_WHATSAPP_TESTE` ou `ASAAS_LIBERAR_TODOS`. A `AMPLIFY_MONOREPO_APP_ROOT=web` a Amplify cria sozinha. Para trocar uma chave: mude o valor lá e faça um novo deploy (**Redeploy this version**), porque o valor é gravado na hora do build.
 - **Logs de build:** no console da Amplify, clique no deploy e abra a fase que falhou. Se faltar uma chave, o build para com "Falta a variavel X no console da Amplify".
 - **Logs do servidor** (erros com o sistema já no ar): CloudWatch, pelo link **Hosting > Monitoring** da Amplify.
 - **Não ative** o firewall (WAF, US$ 15/mês) nem "recursos avançados" da conta (irreversível).

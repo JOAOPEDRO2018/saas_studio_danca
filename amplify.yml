@@ -15,18 +15,21 @@ applications:
             - npm ci
         build:
           commands:
-            # Confere só os NOMES das chaves do Supabase e do Asaas cadastradas
-            # no console da Amplify; os valores nunca aparecem no log.
-            - 'for v in SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY ASAAS_URL ASAAS_API_KEY ASAAS_WEBHOOK_TOKEN; do if [ -z "$(printenv $v)" ]; then echo "Falta a variavel $v no console da Amplify"; exit 1; fi; done'
+            # Confere só os NOMES das chaves do Supabase, do Asaas e da rotina
+            # diária cadastradas no console da Amplify; os valores nunca
+            # aparecem no log. ASAAS_WHATSAPP_TESTE e ASAAS_LIBERAR_TODOS são
+            # opcionais aqui: numa conta real sem nenhuma das duas, o sistema
+            # recusa cobrar (ver web/README.md, "Rotina diária e WhatsApp").
+            - 'for v in SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY ASAAS_URL ASAAS_API_KEY ASAAS_WEBHOOK_TOKEN ROTINA_TOKEN; do if [ -z "$(printenv $v)" ]; then echo "Falta a variavel $v no console da Amplify"; exit 1; fi; done'
             # A Amplify não repassa as variáveis do console ao servidor do
             # Next.js. Gravá-las no .env.production (que nunca vai para o git)
             # faz o sistema enxergá-las quando alguém acessa.
-            - env | grep -E '^SUPABASE_(URL|PUBLISHABLE_KEY|SECRET_KEY)=' >> .env.production
+            - env | grep -E '^(SUPABASE_(URL|PUBLISHABLE_KEY|SECRET_KEY)|ROTINA_TOKEN)=' >> .env.production
             # A chave do Asaas começa com "$aact_", e o Next troca "$..." do
             # .env pelo valor de outra variável (vazio), cortando a chave. O
             # sed põe uma barra antes de cada "$" ("\$aact_..."), e o Next lê
             # o valor inteiro, já sem a barra.
-            - env | grep -E '^ASAAS_(URL|API_KEY|WEBHOOK_TOKEN)=' | sed 's/\$/\\$/g' >> .env.production
+            - env | grep -E '^ASAAS_(URL|API_KEY|WEBHOOK_TOKEN|WHATSAPP_TESTE|LIBERAR_TODOS)=' | sed 's/\$/\\$/g' >> .env.production
             - npm run build
       artifacts:
         baseDirectory: .next

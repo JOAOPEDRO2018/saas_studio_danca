@@ -47,6 +47,6 @@ Cada etapa termina com um commit e uma versão (`CHANGELOG.md`): até a produç�
 | 7 | Primeiro deploy na AWS (Amplify Hosting, região Ohio) | feito (v0.7.0) |
 | 8 | Gerar as mensalidades de cada mês automaticamente, baixa manual com comprovante e conferência da dona | feito (v0.8.0); extra v0.8.1: Configurações da dona (troca de senha) e olho na senha |
 | 9 | Asaas em ambiente de testes (sandbox): criar a cobrança e receber o aviso de pagamento | feito (v0.9.0), com a ficha cadastral completa da aluna |
-| 10 | Envio pelo WhatsApp e rotina diária na AWS (EventBridge + Lambda), incluindo a limpeza dos logs | |
+| 10 | Envio pelo WhatsApp e rotina diária na AWS (EventBridge + Lambda), incluindo a limpeza dos logs | 10a feita (v0.10.0): cobrança às 9h e WhatsApp pelo Asaas. Falta a 10b: mensalidades das 3h na AWS e limpeza dos logs com cópia por e-mail. O recibo da baixa manual fica para quando houver WhatsApp Business |
 | 11 | Refinamento com o cliente: avaliar juntos funções, telas e elementos (textos, botões, cores, informações de cada tela) e ajustar | |
 | 12 | Virar a chave para produção com o cliente | |

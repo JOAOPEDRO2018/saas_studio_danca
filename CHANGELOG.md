@@ -10,6 +10,15 @@ Enquanto o sistema está em construção, a versão começa com **0** e o númer
 
 A versão fica em `web/package.json`, aparece no rodapé do menu do sistema e é marcada no git com uma tag (`v0.7.0`). Para publicar uma versão nova: atualizar o `package.json`, escrever aqui o que mudou, fazer o commit e criar a tag (`git tag -a v0.8.0 -m "..."` e `git push --tags`).
 
+## 0.10.0 (05/12/2026)
+
+- **Cobrança automática todos os dias às 9h:** a AWS dispara o sistema, que gera as cobranças das mensalidades atrasadas dos últimos 30 dias, sem ninguém apertar botão.
+- **WhatsApp pelo Asaas** para quem paga: "cobrança criada" (com o link do boleto/Pix), "cobrança vencida" (uma vez, no dia seguinte ao vencimento da cobrança) e "pagamento recebido" (o recibo). E-mail, SMS e ligação desligados. Cada mensagem custa R$ 0,55.
+- A cobrança automática e o botão **Gerar cobranças atrasadas** cobram só **alunas ativas**. Mensalidade atrasada de quem saiu, a dona cobra pelo botão daquela mensalidade, se quiser.
+- Se o celular de quem paga mudar na ficha, o Asaas é atualizado antes da próxima cobrança, para a mensagem não ir para o número antigo.
+- **Modo de teste:** com um celular de teste configurado, só ele recebe cobrança e WhatsApp; as outras alunas aparecem como "fora do modo de teste". Numa conta real do Asaas, sem o modo de teste e sem a liberação da produção, o sistema não cobra ninguém.
+- Para atualizar: rodar `supabase/08-rotina.sql` no SQL Editor **antes** de publicar; cadastrar `ROTINA_TOKEN` no console da Amplify (sem ela, o build para); criar a Lambda e o agendamento das 9h. Passo a passo em `web/README.md`, seção "Rotina diária e WhatsApp".
+
 ## 0.9.0 (28/11/2026)
 
 - **Ficha cadastral completa** da aluna, em blocos: Aluna (nascimento, CPF, e-mail), Endereço, Responsável (aparece para menor de idade), Saúde (restrição médica) e Turmas e cobrança. Cadastro novo exige a data de nascimento e os dados de quem paga; as alunas antigas continuam editáveis e mostram o que falta para gerar a cobrança.
