@@ -10,6 +10,10 @@ Enquanto o sistema está em construção, a versão começa com **0** e o númer
 
 A versão fica em `web/package.json`, aparece no rodapé do menu do sistema e é marcada no git com uma tag (`v0.7.0`). Para publicar uma versão nova: atualizar o `package.json`, escrever aqui o que mudou, fazer o commit e criar a tag (`git tag -a v0.8.0 -m "..."` e `git push --tags`).
 
+## 0.10.1 (20/12/2026)
+
+- O quadro de ajuda da tela **Mensalidades** agora explica a cobrança automática das 9h e o WhatsApp mandado pelo Asaas. O texto antigo ainda pedia para mandar o link pelo WhatsApp, o que faria a família receber a cobrança duas vezes.
+
 ## 0.10.0 (05/12/2026)
 
 - **Cobrança automática todos os dias às 9h:** a AWS dispara o sistema, que gera as cobranças das mensalidades atrasadas dos últimos 30 dias, sem ninguém apertar botão.

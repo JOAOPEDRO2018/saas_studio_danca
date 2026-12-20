@@ -136,11 +136,12 @@ export default function PaginaMensalidades({ searchParams }: PageProps<"/mensali
         }
       />
       <Cartao className="mb-6 text-sm text-texto-medio">
-        <strong className="text-texto">Cobrança pelo Asaas:</strong> quando a mensalidade vence sem pagamento, use{" "}
-        <strong className="text-texto">Gerar cobrança</strong> (ou <strong className="text-texto">Gerar cobranças atrasadas</strong>,
-        para as que venceram nos últimos 30 dias) e mande o link para quem paga pelo WhatsApp. O boleto com Pix vence em 3
-        dias e já inclui a multa de 2%. Quando o pagamento cai, a mensalidade fica paga sozinha. Pagamento recebido no
-        studio? Use <strong className="text-texto">Dar baixa</strong> e anexe a foto do comprovante.
+        <strong className="text-texto">Cobrança pelo Asaas:</strong> todo dia às 9h o sistema gera sozinho a cobrança das
+        mensalidades que venceram sem pagamento (até 30 dias), e o Asaas avisa quem paga pelo WhatsApp. O boleto com Pix
+        vence em 3 dias e já inclui a multa de 2%. Quando o pagamento cai, a mensalidade fica paga sozinha. Precisa cobrar
+        antes das 9h? Use <strong className="text-texto">Gerar cobrança</strong> (ou{" "}
+        <strong className="text-texto">Gerar cobranças atrasadas</strong>). Pagamento recebido no studio? Use{" "}
+        <strong className="text-texto">Dar baixa</strong> e anexe a foto do comprovante.
       </Cartao>
       <Suspense fallback={<Carregando />}>
         <ListaMensalidades searchParams={searchParams} />
