@@ -1,6 +1,6 @@
 -- Teste das travas das Etapas 8 e 9 por perfil (recepção x dona). Rode no SQL
--- Editor do Supabase DEPOIS do 05-mensalidades.sql, do 06-configuracoes.sql
--- e do 07-asaas.sql.
+-- Editor do Supabase DEPOIS do 05-mensalidades.sql, do 06-configuracoes.sql,
+-- do 07-asaas.sql e do 09-logs-e-backup.sql.
 --
 -- O teste cria uma dona e uma recepção de mentira, uma aluna, uma mensalidade
 -- e uma foto falsa, e faz o banco agir como cada uma delas: o mesmo
@@ -262,8 +262,8 @@ begin
   perform set_config('role', 'postgres', true);
 
   v_rel := v_rel || public.teste_travas_linha(
-    exists (select 1 from cron.job where jobname = 'gerar-mensalidades' and schedule = '0 6 * * *'),
-    'agendador "gerar-mensalidades" marcado para 06:00 UTC (03:00 em Brasília)');
+    not exists (select 1 from cron.job where jobname = 'gerar-mensalidades'),
+    'agendador "gerar-mensalidades" desligado (mensalidades na rotina das 9h, Etapa 10b)');
 
   select count(*) into v_n from pg_policies
   where schemaname = 'storage' and tablename = 'objects'

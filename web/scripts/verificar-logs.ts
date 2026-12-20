@@ -2,7 +2,7 @@
 // Rode dentro da pasta web:  node --env-file=.env.local scripts/verificar-logs.ts
 // Usa a chave secreta (como uma rotina automática, sem pessoa logada), então os
 // registros criados aqui aparecem como "Sistema". Eles ficam no log, porque
-// ninguém apaga registro com menos de 1 ano.
+// o log nunca é apagado (Etapa 10b).
 import { createClient } from "@supabase/supabase-js";
 
 function variavel(nome: string) {
@@ -84,7 +84,46 @@ conferir(
     matricula[0].descricao === "Aluna teste de log na turma Teste de log",
   matricula,
 );
+// Etapa 10b (09-logs-e-backup.sql): campos sensíveis ficam no log só como
+// "oculto", sem o valor. Celular e CPFs abaixo são fictícios.
+const celularFicticio = "5511900000000";
+const cpfFicticio = "20000001180";
+const outroCpfFicticio = "20000001260";
+const daAluna = async () => (await logsDo(aluna.id)).filter((l) => l.tabela === "alunas");
+const inclusao = (await daAluna())[0];
+conferir(
+  "criar aluna: o celular aparece só como 'oculto' no log",
+  JSON.stringify(inclusao?.alteracoes ?? null).includes('"whatsapp":{"antes":null,"depois":"oculto"}') &&
+    !JSON.stringify(inclusao).includes(celularFicticio),
+  inclusao?.alteracoes,
+);
+exigir(await admin.from("alunas").update({ cpf: cpfFicticio }).eq("id", aluna.id));
+conferir(
+  "preencher o CPF: log com antes nulo e depois 'oculto'",
+  JSON.stringify((await daAluna()).at(-1)?.alteracoes) === JSON.stringify({ cpf: { antes: null, depois: "oculto" } }),
+  (await daAluna()).at(-1)?.alteracoes,
+);
+exigir(await admin.from("alunas").update({ cpf: outroCpfFicticio }).eq("id", aluna.id));
+conferir(
+  "trocar o CPF: log com 'oculto' nos dois lados (a troca foi percebida)",
+  JSON.stringify((await daAluna()).at(-1)?.alteracoes) === JSON.stringify({ cpf: { antes: "oculto", depois: "oculto" } }),
+  (await daAluna()).at(-1)?.alteracoes,
+);
+exigir(await admin.from("alunas").update({ nome: "Aluna teste de log 2" }).eq("id", aluna.id));
+conferir(
+  "trocar só o nome: o nome aparece com os valores, sem CPF",
+  JSON.stringify((await daAluna()).at(-1)?.alteracoes) ===
+    JSON.stringify({ nome: { antes: "Aluna teste de log", depois: "Aluna teste de log 2" } }),
+  (await daAluna()).at(-1)?.alteracoes,
+);
 exigir(await admin.from("alunas").delete().eq("id", aluna.id));
+const remocaoAluna = (await daAluna()).at(-1);
+conferir(
+  "apagar a aluna: nenhum valor sensível no log da remoção",
+  remocaoAluna?.acao === "removeu" &&
+    ![celularFicticio, cpfFicticio, outroCpfFicticio].some((v) => JSON.stringify(remocaoAluna).includes(v)),
+  remocaoAluna?.acao,
+);
 
 exigir(await admin.from("turmas").delete().eq("id", turma.id));
 logs = await logsDo(turma.id);
@@ -96,6 +135,13 @@ const alteracao = await admin.from("logs").update({ quem: "outra pessoa" }).eq("
 conferir("alterar um registro do log é recusado", alteracao.error !== null);
 const remocao = await admin.from("logs").delete().eq("id", ultimo.id);
 conferir("apagar um registro recente do log é recusado", remocao.error !== null);
+// Etapa 10b: o log é para sempre; nem o registro mais antigo pode ser apagado.
+const maisAntigo = exigir(await admin.from("logs").select("id").order("id").limit(1).single());
+const remocaoAntigo = await admin.from("logs").delete().eq("id", maisAntigo.id).select("id");
+conferir(
+  "apagar o registro mais antigo do log é recusado",
+  remocaoAntigo.error !== null || (remocaoAntigo.data ?? []).length === 0,
+);
 conferir("o registro continua igual", (await logsDo(turma.id)).at(-1)?.quem === "Sistema");
 
 // Sem login, ninguém lê o log.
