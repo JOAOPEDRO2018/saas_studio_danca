@@ -175,3 +175,20 @@ test("quem pediu a cobrança aparece pelo nome; sem pessoa, foi a rotina automá
   ]);
   assert.deepEqual(descreverAlteracoes("criou", { pedida_por: { antes: null, depois: null } }), ["Pedida por: rotina automática"]);
 });
+
+// Etapa 10b (supabase/09-logs-e-backup.sql): campos sensíveis chegam como "oculto".
+test("campo oculto: alteração, preenchimento e apagamento, sem o texto 'oculto'", () => {
+  assert.deepEqual(descreverAlteracoes("alterou", { cpf: { antes: "oculto", depois: "oculto" } }), ["CPF: alterado"]);
+  assert.deepEqual(descreverAlteracoes("alterou", { whatsapp: { antes: null, depois: "oculto" } }), ["WhatsApp: preenchido"]);
+  assert.deepEqual(descreverAlteracoes("alterou", { email: { antes: "oculto", depois: null } }), ["E-mail: apagado"]);
+  assert.deepEqual(descreverAlteracoes("criou", { data_nascimento: { antes: null, depois: "oculto" } }), ["Nascimento: preenchido"]);
+  assert.deepEqual(descreverAlteracoes("removeu", { restricao_medica: { antes: "oculto", depois: null } }), ["Restrição médica: preenchido"]);
+});
+
+test("campo não sensível com o texto 'oculto' aparece como valor", () => {
+  assert.deepEqual(descreverAlteracoes("alterou", { nome: { antes: "oculto", depois: "Ana" } }), ["Nome: oculto → Ana"]);
+});
+
+test("log antigo com valor real continua formatado como antes", () => {
+  assert.deepEqual(descreverAlteracoes("alterou", { cpf: { antes: "52998224725", depois: "11144477735" } }), ["CPF: 529.982.247-25 → 111.444.777-35"]);
+});

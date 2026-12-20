@@ -129,6 +129,22 @@ function formatarValor(campo: string, valor: unknown, nomes: Record<string, stri
 const ordem = Object.keys(campos);
 const posicao = (campo: string) => (ordem.includes(campo) ? ordem.indexOf(campo) : ordem.length);
 
+// Campos que o log grava sem o valor desde a Etapa 10b: cada lado não nulo
+// chega como "oculto" (mesma lista do supabase/09-logs-e-backup.sql).
+const camposSensiveis = new Set([
+  "cpf", "responsavel_cpf", "data_nascimento", "whatsapp", "responsavel_telefone",
+  "email", "endereco", "bairro", "cep", "restricao_medica",
+]);
+const oculto = "oculto";
+
+// "CPF: alterado", "WhatsApp: preenchido", "E-mail: apagado". Na inclusão e na
+// remoção, "preenchido" quer dizer que o campo tinha valor.
+function descreverOculto(acao: AcaoLog, antes: unknown, depois: unknown) {
+  if (acao !== "alterou") return "preenchido";
+  if (antes === oculto && depois === oculto) return "alterado";
+  return depois === oculto ? "preenchido" : "apagado";
+}
+
 // Uma linha por campo. Na alteração, "Valor: R$ 340,00 → R$ 360,00"; na
 // inclusão só o valor novo, e na remoção só o antigo.
 export function descreverAlteracoes(acao: AcaoLog, alteracoes: Alteracoes | null, nomes: Record<string, string> = {}): string[] {
@@ -137,6 +153,9 @@ export function descreverAlteracoes(acao: AcaoLog, alteracoes: Alteracoes | null
     .sort(([a], [b]) => posicao(a) - posicao(b));
   return entradas.map(([campo, { antes, depois }]) => {
     const rotulo = campos[campo]?.rotulo ?? campo;
+    if (camposSensiveis.has(campo) && (antes === oculto || depois === oculto)) {
+      return `${rotulo}: ${descreverOculto(acao, antes, depois)}`;
+    }
     if (acao === "criou") return `${rotulo}: ${formatarValor(campo, depois, nomes)}`;
     if (acao === "removeu") return `${rotulo}: ${formatarValor(campo, antes, nomes)}`;
     return `${rotulo}: ${formatarValor(campo, antes, nomes)} → ${formatarValor(campo, depois, nomes)}`;
