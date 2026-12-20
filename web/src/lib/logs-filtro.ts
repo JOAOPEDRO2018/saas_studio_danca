@@ -82,3 +82,9 @@ export function filtroParaUrl(f: FiltroLogs): string {
   }
   return params.toString();
 }
+
+// Nome do arquivo baixado: isadance-logs-2026-12-01-a-2026-12-20.csv
+export function nomeArquivoLogs(f: FiltroLogs): string {
+  if (!f.de && !f.ate) return "isadance-logs-tudo.csv";
+  return `isadance-logs-${f.de ?? "inicio"}-a-${f.ate ?? "hoje"}.csv`;
+}

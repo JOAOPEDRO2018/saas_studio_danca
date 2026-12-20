@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { filtroParaUrl, lerFiltroLogs, limitesDoPeriodo, padraoBusca } from "./logs-filtro.ts";
+import { filtroParaUrl, lerFiltroLogs, limitesDoPeriodo, nomeArquivoLogs, padraoBusca } from "./logs-filtro.ts";
 
 const vazio = { de: null, ate: null, quem: null, area: null, busca: null };
 
@@ -40,4 +40,11 @@ test("busca trata % _ e \\ como texto", () => {
 test("filtro vira query string sem campos vazios", () => {
   assert.equal(filtroParaUrl({ ...vazio, de: "2026-12-01", area: "acessos", busca: "Ana Lu" }), "de=2026-12-01&area=acessos&busca=Ana+Lu");
   assert.equal(filtroParaUrl(vazio), "");
+});
+
+test("nome do arquivo segue o período", () => {
+  assert.equal(nomeArquivoLogs({ ...vazio, de: "2026-12-01", ate: "2026-12-20" }), "isadance-logs-2026-12-01-a-2026-12-20.csv");
+  assert.equal(nomeArquivoLogs({ ...vazio, de: "2026-12-01" }), "isadance-logs-2026-12-01-a-hoje.csv");
+  assert.equal(nomeArquivoLogs({ ...vazio, ate: "2026-12-20" }), "isadance-logs-inicio-a-2026-12-20.csv");
+  assert.equal(nomeArquivoLogs(vazio), "isadance-logs-tudo.csv");
 });

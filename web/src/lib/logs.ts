@@ -1,7 +1,8 @@
 import "server-only";
 import { connection } from "next/server";
 import { limitesDoPeriodo, padraoBusca, type FiltroLogs } from "@/lib/logs-filtro";
-import type { RegistroLog } from "@/lib/logs-formatar";
+import { linhaCsv } from "@/lib/csv";
+import { celulasDoLog, type RegistroLog } from "@/lib/logs-formatar";
 import { supabaseDaEquipe } from "@/lib/supabase";
 
 const porPagina = 50;
@@ -53,5 +54,32 @@ export async function listarLogs(
     itens: linhas.slice(0, porPagina).map(({ criado_em, ...resto }) => ({ ...resto, criadoEm: new Date(criado_em) })),
     temMais: linhas.length > porPagina,
     nomes: await nomesDaEquipe(db),
+  };
+}
+
+// Download em CSV (Etapa 10b): o arquivo inteiro pode passar do limite de
+// tamanho de uma resposta da Amplify, então o navegador pede em partes de até
+// 1000 registros (o máximo que o Supabase devolve numa consulta), do mais
+// recente para o mais antigo, e junta. Cada parte continua de onde a outra
+// parou: WHERE id < antesDe, sem OFFSET, sem repetir nem pular registro.
+export const registrosPorParte = 1000;
+export type ParteLogs = { csv: string; quantidade: number; proximo: number | null };
+
+export async function lerParteLogs(filtro: FiltroLogs, antesDe: number | null): Promise<ParteLogs> {
+  await connection();
+  const db = await supabaseDaEquipe();
+  let consulta = consultaFiltrada(db, "id, criado_em, quem, acao, tabela, descricao, alteracoes", filtro);
+  if (antesDe !== null) consulta = consulta.lt("id", antesDe);
+  const { data, error } = await consulta.order("id", { ascending: false }).limit(registrosPorParte);
+  if (error) throw new Error(`Erro ao ler o banco: ${error.message}`);
+  const linhas = data as unknown as LinhaLog[];
+  const nomes = await nomesDaEquipe(db);
+  const csv = linhas
+    .map(({ criado_em, ...resto }) => linhaCsv(celulasDoLog({ ...resto, criadoEm: new Date(criado_em) }, nomes)))
+    .join("");
+  return {
+    csv,
+    quantidade: linhas.length,
+    proximo: linhas.length === registrosPorParte ? linhas[linhas.length - 1].id : null,
   };
 }

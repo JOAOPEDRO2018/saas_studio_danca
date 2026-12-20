@@ -161,3 +161,17 @@ export function descreverAlteracoes(acao: AcaoLog, alteracoes: Alteracoes | null
     return `${rotulo}: ${formatarValor(campo, antes, nomes)} → ${formatarValor(campo, depois, nomes)}`;
   });
 }
+
+// Colunas do download em CSV (Etapa 10b): as mesmas da tela.
+export const colunasCsvLogs = ["Quando", "Quem", "O que fez", "Onde", "Detalhes"];
+
+// Uma linha do CSV: os mesmos textos da tela, com os detalhes numa célula só.
+export function celulasDoLog(registro: RegistroLog, nomes: Record<string, string>): string[] {
+  return [
+    formatarDataHora(registro.criadoEm),
+    registro.quem,
+    descreverAcao(registro),
+    registro.descricao ?? "",
+    descreverAlteracoes(registro.acao, registro.alteracoes, nomes).join(" | "),
+  ];
+}

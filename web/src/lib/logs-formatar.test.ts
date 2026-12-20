@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { descreverAcao, descreverAlteracoes, formatarDataHora, type RegistroLog } from "./logs-formatar.ts";
+import { celulasDoLog, colunasCsvLogs, descreverAcao, descreverAlteracoes, formatarDataHora, type RegistroLog } from "./logs-formatar.ts";
 
 // O Intl separa "R$" do número com um espaço que não quebra linha ( ).
 const reais = (texto: string) => texto.replaceAll("R$ ", "R$ ");
@@ -191,4 +191,17 @@ test("campo não sensível com o texto 'oculto' aparece como valor", () => {
 
 test("log antigo com valor real continua formatado como antes", () => {
   assert.deepEqual(descreverAlteracoes("alterou", { cpf: { antes: "52998224725", depois: "11144477735" } }), ["CPF: 529.982.247-25 → 111.444.777-35"]);
+});
+
+test("celulasDoLog: as colunas do CSV, com os detalhes unidos por |", () => {
+  const r = registro({
+    criadoEm: new Date("2026-12-20T14:42:00Z"),
+    acao: "alterou",
+    tabela: "alunas",
+    descricao: "Ana",
+    alteracoes: { nome: { antes: "A", depois: "B" }, valor_mensalidade: { antes: 1, depois: 2 } },
+  });
+  assert.deepEqual(colunasCsvLogs, ["Quando", "Quem", "O que fez", "Onde", "Detalhes"]);
+  assert.deepEqual(celulasDoLog(r, {}), ["20/12/2026 11:42", "Isa", "Alterou a aluna", "Ana", reais("Nome: A → B | Valor: R$ 1,00 → R$ 2,00")]);
+  assert.deepEqual(celulasDoLog(registro({ acao: "entrou" }), {}).slice(2), ["Entrou no sistema", "", ""]);
 });

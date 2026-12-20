@@ -4,9 +4,10 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Cabecalho, Carregando, Tabela } from "@/components/ui";
 import { listarLogs } from "@/lib/logs";
-import { filtroParaUrl, lerFiltroLogs } from "@/lib/logs-filtro";
+import { filtroParaUrl, lerFiltroLogs, nomeArquivoLogs } from "@/lib/logs-filtro";
 import { descreverAcao, descreverAlteracoes, formatarDataHora } from "@/lib/logs-formatar";
 import { membroAtual } from "@/lib/supabase";
+import { BotaoBaixar } from "./botao-baixar";
 import { Filtros } from "./filtros";
 
 export const metadata: Metadata = { title: "Logs" };
@@ -30,7 +31,11 @@ async function ListaLogs({ searchParams }: { searchParams: PageProps<"/logs">["s
 
   return (
     <>
-      <Filtros filtro={filtro} pessoas={pessoas} />
+      <Filtros
+        filtro={filtro}
+        pessoas={pessoas}
+        acaoExtra={<BotaoBaixar consulta={consulta} nomeArquivo={nomeArquivoLogs(filtro)} />}
+      />
       {itens.length === 0 ? (
         <p className="text-sm text-texto-medio">
           {consulta ? "Nenhuma atividade encontrada com esse filtro." : "Nenhuma atividade registrada."}
