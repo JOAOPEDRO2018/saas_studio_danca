@@ -8,8 +8,10 @@ import { supabaseAdmin } from "@/lib/supabase";
 
 // Rotina diária (Etapa 10a): todo dia às 9h (Brasília) o agendador da AWS
 // (EventBridge Scheduler) chama a Lambda isadance-rotina-diaria, que chama
-// este endereço. Ele gera as cobranças das mensalidades atrasadas, como o botão
-// "Gerar cobranças atrasadas", e o Asaas avisa quem paga pelo WhatsApp.
+// este endereço. Na primeira chamada do dia ele gera as mensalidades do mês
+// que ainda não existem (Etapa 10b; antes era o pg_cron das 3h). Depois gera as
+// cobranças das mensalidades atrasadas, como o botão "Gerar cobranças
+// atrasadas", e o Asaas avisa quem paga pelo WhatsApp.
 // - Só vale com a senha certa: Authorization: Bearer <ROTINA_TOKEN>. Sem ela, 401.
 // - Trabalha em partes (limite de tempo da Amplify): responde `proximo`, e a
 //   Lambda chama de novo com { aPartirDe: proximo } até vir null.
@@ -32,14 +34,28 @@ export async function POST(request: Request): Promise<Response> {
   const pedido = lerPedidoRotina(corpo);
   if (!pedido) return new Response(null, { status: 400 });
 
+  // Mensalidades do mês: só na primeira chamada (as seguintes só continuam as
+  // cobranças). Pode rodar de novo sem duplicar (on conflict do nothing). Se
+  // falhar, a rotina falha inteira: a Lambda recebe 500 e o alarme avisa.
+  let mensalidadesCriadas = 0;
+  if (pedido.aPartirDe === null) {
+    const geracao = await supabaseAdmin().rpc("gerar_mensalidades");
+    if (geracao.error) {
+      console.error("Rotina diária: geração das mensalidades falhou");
+      return new Response(null, { status: 500 });
+    }
+    mensalidadesCriadas = Number(geracao.data) || 0;
+  }
+
   try {
     const r = await gerarCobrancas(supabaseAdmin(), configAsaas(), {
       pedidaPor: null,
       hoje: diaEmBrasilia(new Date()),
       aPartirDe: pedido.aPartirDe,
     });
-    if (r.geradas > 0) revalidatePath("/", "layout");
+    if (r.geradas > 0 || mensalidadesCriadas > 0) revalidatePath("/", "layout");
     return Response.json({
+      mensalidadesCriadas,
       geradas: r.geradas,
       semDados: r.semDados.length,
       falhas: r.falhas.length,
