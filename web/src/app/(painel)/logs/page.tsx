@@ -4,8 +4,10 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Cabecalho, Carregando, Tabela } from "@/components/ui";
 import { listarLogs } from "@/lib/logs";
+import { filtroParaUrl, lerFiltroLogs } from "@/lib/logs-filtro";
 import { descreverAcao, descreverAlteracoes, formatarDataHora } from "@/lib/logs-formatar";
 import { membroAtual } from "@/lib/supabase";
+import { Filtros } from "./filtros";
 
 export const metadata: Metadata = { title: "Logs" };
 
@@ -14,13 +16,25 @@ const estiloLink = "font-semibold text-marca hover:text-marca-escura";
 async function ListaLogs({ searchParams }: { searchParams: PageProps<"/logs">["searchParams"] }) {
   // Só a dona. Para a recepção a página "não existe", em vez de uma tabela vazia.
   if ((await membroAtual()).perfil !== "dona") notFound();
-  const pagina = Math.max(1, Math.floor(Number((await searchParams).pagina)) || 1);
-  const { itens, temMais, nomes } = await listarLogs(pagina);
+  const params = await searchParams;
+  const pagina = Math.max(1, Math.floor(Number(params.pagina)) || 1);
+  const filtro = lerFiltroLogs(params);
+  const { itens, temMais, nomes } = await listarLogs(pagina, filtro);
+  // Links de página levam o filtro junto: /logs?de=...&pagina=2
+  const consulta = filtroParaUrl(filtro);
+  const paraPagina = (n: number) => {
+    const partes = [consulta, n > 1 ? `pagina=${n}` : ""].filter(Boolean).join("&");
+    return partes ? `/logs?${partes}` : "/logs";
+  };
+  const pessoas = [...new Set(Object.values(nomes))].sort((a, b) => a.localeCompare(b, "pt-BR")).concat("Sistema");
 
   return (
     <>
+      <Filtros filtro={filtro} pessoas={pessoas} />
       {itens.length === 0 ? (
-        <p className="text-sm text-texto-medio">Nenhuma atividade registrada.</p>
+        <p className="text-sm text-texto-medio">
+          {consulta ? "Nenhuma atividade encontrada com esse filtro." : "Nenhuma atividade registrada."}
+        </p>
       ) : (
         <Tabela colunas={["Quando", "Quem", "O que fez", "Onde", "Detalhes"]}>
           {itens.map((registro) => {
@@ -41,11 +55,11 @@ async function ListaLogs({ searchParams }: { searchParams: PageProps<"/logs">["s
       )}
       <nav className="mt-4 flex justify-between text-sm">
         {pagina > 1 ? (
-          <Link href={pagina === 2 ? "/logs" : `/logs?pagina=${pagina - 1}`} className={estiloLink}>← Mais recentes</Link>
+          <Link href={paraPagina(pagina - 1)} className={estiloLink}>← Mais recentes</Link>
         ) : (
           <span />
         )}
-        {temMais && <Link href={`/logs?pagina=${pagina + 1}`} className={estiloLink}>Mais antigos →</Link>}
+        {temMais && <Link href={paraPagina(pagina + 1)} className={estiloLink}>Mais antigos →</Link>}
       </nav>
     </>
   );
@@ -54,7 +68,7 @@ async function ListaLogs({ searchParams }: { searchParams: PageProps<"/logs">["s
 export default function PaginaLogs({ searchParams }: PageProps<"/logs">) {
   return (
     <>
-      <Cabecalho titulo="Logs" descricao="Atividades no sistema nos últimos 12 meses." />
+      <Cabecalho titulo="Logs" descricao="Tudo o que foi feito no sistema, do mais recente para o mais antigo." />
       <Suspense fallback={<Carregando />}>
         <ListaLogs searchParams={searchParams} />
       </Suspense>

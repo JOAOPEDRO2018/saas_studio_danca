@@ -1,5 +1,6 @@
 import "server-only";
 import { connection } from "next/server";
+import { limitesDoPeriodo, padraoBusca, type FiltroLogs } from "@/lib/logs-filtro";
 import type { RegistroLog } from "@/lib/logs-formatar";
 import { supabaseDaEquipe } from "@/lib/supabase";
 
@@ -7,28 +8,50 @@ const porPagina = 50;
 
 type LinhaLog = Omit<RegistroLog, "criadoEm"> & { criado_em: string };
 
-// Uma página do log, do mais recente para o mais antigo. Só a dona recebe
-// linhas: para a recepção, o RLS devolve a lista vazia (supabase/04-logs.sql).
+type Db = Awaited<ReturnType<typeof supabaseDaEquipe>>;
+
+// SELECT <colunas> FROM logs com o filtro da tela virando WHERE no banco
+// (nunca filtragem depois da leitura):
+//   criado_em >= desde AND criado_em < antes AND quem = ... AND tabela = ...
+//   AND descricao ILIKE '%texto%'
+export function consultaFiltrada(db: Db, colunas: string, f: FiltroLogs) {
+  const { desde, antes } = limitesDoPeriodo(f);
+  let q = db.from("logs").select(colunas);
+  if (desde) q = q.gte("criado_em", desde);
+  if (antes) q = q.lt("criado_em", antes);
+  if (f.quem) q = q.eq("quem", f.quem);
+  if (f.area === "acessos") q = q.or("tabela.is.null,tabela.eq.equipe");
+  else if (f.area) q = q.eq("tabela", f.area);
+  if (f.busca) q = q.ilike("descricao", padraoBusca(f.busca));
+  return q;
+}
+
+// Nomes da equipe, por id (para "Pedida por" das cobranças e para a lista
+// "Quem fez" do filtro). A dona vê a equipe toda.
+async function nomesDaEquipe(db: Db): Promise<Record<string, string>> {
+  const equipe = await db.from("equipe").select("user_id, nome");
+  if (equipe.error) throw new Error(`Erro ao ler o banco: ${equipe.error.message}`);
+  return Object.fromEntries(equipe.data.map((p) => [p.user_id, p.nome]));
+}
+
+// Uma página do log filtrado, do mais recente para o mais antigo. Só a dona
+// recebe linhas: para a recepção, o RLS devolve a lista vazia (supabase/04-logs.sql).
 export async function listarLogs(
   pagina: number,
+  filtro: FiltroLogs,
 ): Promise<{ itens: RegistroLog[]; temMais: boolean; nomes: Record<string, string> }> {
   await connection();
   const db = await supabaseDaEquipe();
   const inicio = (pagina - 1) * porPagina;
   // Pede um registro a mais só para saber se existe a página seguinte.
-  const { data, error } = await db
-    .from("logs")
-    .select("id, criado_em, quem, acao, tabela, descricao, alteracoes")
+  const { data, error } = await consultaFiltrada(db, "id, criado_em, quem, acao, tabela, descricao, alteracoes", filtro)
     .order("id", { ascending: false })
     .range(inicio, inicio + porPagina);
   if (error) throw new Error(`Erro ao ler o banco: ${error.message}`);
-  const linhas = data as LinhaLog[];
-  // Nomes da equipe, para "Pedida por" das cobranças (a dona vê a equipe toda).
-  const equipe = await db.from("equipe").select("user_id, nome");
-  if (equipe.error) throw new Error(`Erro ao ler o banco: ${equipe.error.message}`);
+  const linhas = data as unknown as LinhaLog[];
   return {
     itens: linhas.slice(0, porPagina).map(({ criado_em, ...resto }) => ({ ...resto, criadoEm: new Date(criado_em) })),
     temMais: linhas.length > porPagina,
-    nomes: Object.fromEntries(equipe.data.map((p) => [p.user_id, p.nome])),
+    nomes: await nomesDaEquipe(db),
   };
 }
