@@ -38,8 +38,9 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Todas as rotas, menos os arquivos internos do Next, imagens, o aviso de
-  // pagamento do Asaas (/api/asaas/aviso) e a rotina diária (/api/rotina):
-  // esses dois chegam sem login e se protegem cada um com a sua senha;
-  // redirecionar para /login faria o Asaas (ou a Lambda) contar falha.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/asaas/aviso$|api/rotina$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  // pagamento do Asaas (/api/asaas/aviso), a rotina diária (/api/rotina) e o
+  // backup semanal (/api/backup): esses três chegam sem login e se protegem
+  // cada um com a sua senha; redirecionar para /login faria o Asaas (ou a
+  // Lambda) contar falha.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/asaas/aviso$|api/rotina$|api/backup$|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
 };
