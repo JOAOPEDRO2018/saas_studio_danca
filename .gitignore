@@ -1,3 +1,8 @@
+# Cópia do backup baixada do S3 (dados pessoais das alunas): nunca no git.
+# Descompacte fora da pasta do projeto (ver web/README.md, "Backup semanal").
+copia/
+copia*.zip
+
 # Arquivos do Windows e do OneDrive
 Thumbs.db
 desktop.ini

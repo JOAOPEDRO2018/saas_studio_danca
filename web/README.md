@@ -164,7 +164,7 @@ Se a Lambda `isadance-rotina-diaria` falhar (na rotina das 9h ou no backup de do
 - `semanal/<AAAA-MM-DD>/pronto.json` **por último**, com a hora de início e as contagens. Pasta sem `pronto.json` é cópia que não terminou: não use;
 - `comprovantes/<caminho>`: as fotos das baixas. Cada foto sobe uma vez só (já existindo no balde, é pulada).
 
-As cópias de `semanal/` somem sozinhas depois de **56 dias** (8 semanas); as fotos ficam. O endereço só aceita `Authorization: Bearer <BACKUP_TOKEN>`, uma senha **diferente** da `ROTINA_TOKEN` (quem tem esta lê todos os dados), e fica fora do login no `proxy.ts`. A chave secreta do Supabase nunca sai da Amplify. A rota só lê: não altera nada no banco.
+As cópias de `semanal/` somem sozinhas depois de **56 dias** (8 semanas); as fotos em `comprovantes/` ficam (como no Supabase). Apagar uma foto ou um dado no sistema **não** apaga no S3: a foto tem de ser apagada também em `comprovantes/` do balde, e as cópias de `semanal/` somem em até 56 dias. Não reduza o "Max rows" da Data API do Supabase para menos de 1000: o backup e o download dos logs leem de 1000 em 1000 e parariam na primeira parte. O endereço só aceita `Authorization: Bearer <BACKUP_TOKEN>`, uma senha **diferente** da `ROTINA_TOKEN` (quem tem esta lê todos os dados), e fica fora do login no `proxy.ts`. A chave secreta do Supabase nunca sai da Amplify. A rota só lê: não altera nada no banco.
 
 **Montar na AWS (uma vez, região Ohio):**
 
@@ -180,8 +180,8 @@ As cópias de `semanal/` somem sozinhas depois de **56 dias** (8 semanas); as fo
    }
    ```
    O `ListBucket` faz a AWS responder "não existe" (em vez de "proibido") quando a foto ainda não está no balde.
-3. **Variáveis da Lambda** (Configuração > Variáveis de ambiente), além das da rotina: `BACKUP_URL` = `https://main.d1q0s564s42n9c.amplifyapp.com/api/backup`, `BACKUP_TOKEN` = a mesma senha cadastrada na Amplify, `BACKUP_BALDE` = o nome do balde. Troque também o código pelo `../aws/rotina-diaria/index.mjs` novo e clique em **Deploy**. O tempo limite de **5 min** já serve (no ensaio, a cópia inteira levou segundos).
-4. **Agendamento:** EventBridge > Scheduler > Criar agendamento: nome `isadance-backup-semanal`; cron `0 4 ? * SUN *`; fuso **America/Sao_Paulo**; janela flexível desativada. Destino: Lambda `isadance-rotina-diaria`, com a entrada (payload) `{"tarefa":"backup"}`. Política de repetição: **2** tentativas, idade máxima **1 hora**. Repetir é seguro: a cópia do dia é regravada do zero e o `pronto.json` vem por último.
+3. **Variáveis da Lambda** (Configuração > Variáveis de ambiente), além das da rotina: `BACKUP_URL` = `https://main.d1q0s564s42n9c.amplifyapp.com/api/backup`, `BACKUP_TOKEN` = a mesma senha cadastrada na Amplify, `BACKUP_BALDE` = o nome do balde. Troque também o código pelo `../aws/rotina-diaria/index.mjs` novo e clique em **Deploy**. Em Configuração geral, suba o tempo limite para **15 min** (não custa nada a mais se não for usado): no ensaio a cópia inteira levou segundos, mas o log cresce para sempre e a cópia é sempre completa.
+4. **Agendamento:** EventBridge > Scheduler > Criar agendamento: nome `isadance-backup-semanal`; cron `0 4 ? * SUN *`; fuso **America/Sao_Paulo**; janela flexível desativada. Destino: Lambda `isadance-rotina-diaria`, com a entrada (payload) `{"tarefa":"backup"}`. Política de repetição: **2** tentativas, idade máxima **1 hora**. Repetir é seguro: as partes do dia são regravadas e o `pronto.json` vem por último. Se uma rodada repetida no mesmo dia falhar no meio, podem sobrar partes da rodada anterior; a restauração percebe (as contagens não batem com o `pronto.json`) e recusa. Por isso, evite testar o backup aos domingos.
 5. Teste: aba **Testar** da Lambda com o evento `{"tarefa":"backup"}`. O resultado mostra as contagens; no balde aparece `semanal/<hoje>/pronto.json`.
 
 **Baixar uma cópia** (pelo CloudShell, que já entra com a sua permissão; https://us-east-2.console.aws.amazon.com/cloudshell/home?region=us-east-2):
@@ -193,9 +193,18 @@ aws s3 cp s3://isadance-backup-SUFIXO/comprovantes/ copia/comprovantes/ --recurs
 zip -r copia.zip copia
 ```
 
-Depois, **Ações > Baixar arquivo** > `copia.zip`, e apague no CloudShell: `rm -rf copia copia.zip`. A cópia tem dados pessoais das alunas (CPF, nascimento, saúde): guarde só enquanto precisar e apague depois.
+Depois, **Ações > Baixar arquivo** > `copia.zip`, e apague no CloudShell: `rm -rf copia copia.zip`. A cópia tem dados pessoais das alunas, inclusive de menores (CPF, nascimento, saúde), e fotos dos comprovantes:
 
-**Ensaiar a restauração** (no banco atual, num esquema separado `restauracao_teste`; o sistema não é tocado). Precisa da `SUPABASE_DB_URL` no `.env.local` (Supabase > **Connect** > Session pooler; símbolos da senha viram código, ver `.env.example`). Dentro de `web/`, com a pasta descompactada:
+- baixe e descompacte numa pasta **fora** do OneDrive e **fora** da pasta do projeto (o `.gitignore` barra `copia/` e `copia*.zip`, mas não confie só nele);
+- nunca mande o zip por e-mail, WhatsApp ou nuvem;
+- terminado o ensaio, no mesmo dia: rode o `--limpar` e apague o zip **e** a pasta descompactada com Shift+Delete (ou esvazie a Lixeira).
+
+**Ensaiar a restauração** (no banco atual, num esquema separado `restauracao_teste`; o sistema não é tocado). Precisa no `.env.local`:
+
+- `SUPABASE_DB_URL` (Supabase > **Connect** > Session pooler; símbolos da senha viram código, ver `.env.example`). É a senha do dono do banco: nunca no git, na Amplify ou no chat;
+- `SUPABASE_DB_CA`, o caminho do certificado do banco (Supabase > Database > Settings > SSL Configuration > **Download certificate**), guardado fora do projeto. Sem ele o script recusa; em rede confiável (a de casa), dá para acrescentar `--sem-certificado` aos comandos.
+
+Dentro de `web/`, apontando para a pasta descompactada:
 
 ```bash
 node --env-file=.env.local scripts/restaurar-backup.ts <copia>/semanal/AAAA-MM-DD --esquema restauracao_teste --preparar-teste
@@ -203,7 +212,7 @@ node --env-file=.env.local scripts/restaurar-backup.ts <copia>/semanal/AAAA-MM-D
 node --env-file=.env.local scripts/restaurar-backup.ts <copia>/semanal/AAAA-MM-DD --esquema restauracao_teste --limpar
 ```
 
-O `--conferir` compara linha a linha cada tabela da cópia com o sistema (e as fotos pelo conteúdo) e termina com "Tudo certo: a cópia volta igual ao sistema". Ele compara com o banco **de agora**: o que foi criado depois da cópia aparece como "só no sistema" (os logs já são cortados na hora do início da cópia). Por isso, confira logo depois de baixar uma cópia recente, ou leia essas diferenças como esperadas. Ensaio feito em 21/12/2026: 9 tabelas e 3 fotos iguais.
+O `--conferir` compara linha a linha cada tabela da cópia com o sistema (e as fotos pelo conteúdo) e termina com "Tudo certo: a cópia volta igual ao sistema". Ele compara com o banco **de agora**: o que foi criado depois da cópia aparece como "só no sistema" (os logs já são cortados na hora do início da cópia). O mesmo vale para as fotos: baixa feita depois da cópia faz a linha "fotos" acusar diferença. Por isso, confira logo depois de baixar uma cópia recente, ou leia essas diferenças como esperadas. A carga (no ensaio e na restauração de verdade) confere as contagens de cada tabela com o `pronto.json`: cópia baixada pela metade é recusada, sem gravar nada. Ensaio feito em 21/12/2026: 9 tabelas e 3 fotos iguais.
 
 **Restaurar de verdade** (só num projeto Supabase **novo e vazio**, com o 01 e do 03 ao 09 rodados, sem o 02): preencha `RESTAURAR_DB_URL`, `RESTAURAR_SUPABASE_URL` e `RESTAURAR_SECRET_KEY` do projeto novo e rode com `--esquema public`. O script recusa se o destino for o projeto atual ou já tiver alunas ou logs. Os logins da equipe (Authentication) não estão na cópia: teriam de ser recriados. O teste completo dessa restauração fica para a Etapa 12.
 

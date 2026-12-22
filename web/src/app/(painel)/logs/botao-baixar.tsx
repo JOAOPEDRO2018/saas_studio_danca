@@ -35,7 +35,9 @@ export function BotaoBaixar({ consulta, nomeArquivo }: { consulta: string; nomeA
       link.href = url;
       link.download = nomeArquivo;
       link.click();
-      URL.revokeObjectURL(url);
+      // Soltar o arquivo da memória só depois de o navegador começar o
+      // download: no Safari (iPhone), soltar na hora pode cancelar o download.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
       setSituacao(`${total.toLocaleString("pt-BR")} registros baixados.`);
     } catch {
       setSituacao("Não foi possível baixar. Tente de novo.");

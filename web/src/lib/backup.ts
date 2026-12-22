@@ -12,17 +12,21 @@ type TipoChave = "uuid" | "numero";
 // parte só: matriculas (chave composta), equipe (pequena) e clientes_asaas
 // (a chave é o CPF, que não pode viajar como cursor). "comprovantes" não é
 // tabela: são as fotos das baixas, lidas de pagamentos.comprovante.
-export const tabelasDoBackup: readonly { nome: string; chave: string | null; tipoChave: TipoChave | null }[] = [
-  { nome: "turmas", chave: "id", tipoChave: "uuid" },
-  { nome: "alunas", chave: "id", tipoChave: "uuid" },
-  { nome: "matriculas", chave: null, tipoChave: null },
-  { nome: "mensalidades", chave: "id", tipoChave: "uuid" },
-  { nome: "equipe", chave: null, tipoChave: null },
-  { nome: "pagamentos", chave: "id", tipoChave: "uuid" },
-  { nome: "clientes_asaas", chave: null, tipoChave: null },
-  { nome: "cobrancas", chave: "id", tipoChave: "uuid" },
-  { nome: "logs", chave: "id", tipoChave: "numero" },
-  { nome: "comprovantes", chave: "id", tipoChave: "uuid" },
+// `ordem`: as colunas da chave primária, para a leitura de 1000 em 1000 de uma
+// tabela inteira sair sempre na mesma ordem (sem ORDER BY, o banco pode
+// repetir ou pular linha entre uma consulta e outra).
+type TabelaDoBackup = { nome: string; chave: string | null; tipoChave: TipoChave | null; ordem: readonly string[] };
+export const tabelasDoBackup: readonly TabelaDoBackup[] = [
+  { nome: "turmas", chave: "id", tipoChave: "uuid", ordem: ["id"] },
+  { nome: "alunas", chave: "id", tipoChave: "uuid", ordem: ["id"] },
+  { nome: "matriculas", chave: null, tipoChave: null, ordem: ["aluna_id", "turma_id"] },
+  { nome: "mensalidades", chave: "id", tipoChave: "uuid", ordem: ["id"] },
+  { nome: "equipe", chave: null, tipoChave: null, ordem: ["user_id"] },
+  { nome: "pagamentos", chave: "id", tipoChave: "uuid", ordem: ["id"] },
+  { nome: "clientes_asaas", chave: null, tipoChave: null, ordem: ["cpf"] },
+  { nome: "cobrancas", chave: "id", tipoChave: "uuid", ordem: ["id"] },
+  { nome: "logs", chave: "id", tipoChave: "numero", ordem: ["id"] },
+  { nome: "comprovantes", chave: "id", tipoChave: "uuid", ordem: ["id"] },
 ];
 
 // Registros por parte: o máximo que o Supabase devolve numa consulta. Uma
@@ -60,4 +64,23 @@ export function proximoPedido(tabela: string, ultimaChave: string | null, veioCh
   if (veioCheia && ultimaChave !== null && tabelasDoBackup[posicao]?.chave) return { tabela, aPartirDe: ultimaChave };
   const seguinte = tabelasDoBackup[posicao + 1];
   return seguinte ? { tabela: seguinte.nome, aPartirDe: null } : null;
+}
+
+// Liga cada foto ao seu link assinado pelo caminho que o Storage devolve, e
+// não pela posição na lista (se a ordem viesse trocada, a foto A seria
+// guardada com o nome da B, para sempre). Foto sem link → null (o backup falha
+// e o alarme avisa, em vez de um buraco silencioso na cópia).
+export type LinkAssinado = { path: string | null; signedUrl: string | null; error: string | null };
+export function casarLinksDasFotos(caminhos: string[], links: LinkAssinado[]): { caminho: string; url: string }[] | null {
+  const porCaminho = new Map<string, string>();
+  for (const l of links) if (l.path && l.signedUrl && !l.error) porCaminho.set(l.path, l.signedUrl);
+  const casados = caminhos.map((caminho) => ({ caminho, url: porCaminho.get(caminho) }));
+  return casados.every((c) => c.url) ? casados.map((c) => ({ caminho: c.caminho, url: c.url! })) : null;
+}
+
+// Restauração: compara as linhas carregadas de cada tabela com as contagens do
+// pronto.json. Pega cópia baixada pela metade (parte faltando) e parte velha
+// que sobrou de outra rodada no mesmo dia. Devolve as tabelas que não batem.
+export function diferencasDeContagem(lidas: Record<string, number>, esperadas: Record<string, number>, tabelas: readonly string[]): string[] {
+  return tabelas.filter((t) => esperadas[t] === undefined || lidas[t] !== esperadas[t]);
 }

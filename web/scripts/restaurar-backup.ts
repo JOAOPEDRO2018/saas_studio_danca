@@ -17,12 +17,17 @@
 //   projeto novo). Recusa se o projeto novo for o mesmo do sistema
 //   (SUPABASE_URL) ou se ele já tiver alunas ou logs.
 //
+// Nos dois modos: SUPABASE_DB_CA (certificado do banco) é obrigatória, ou
+// --sem-certificado em rede confiável. A carga confere as contagens de cada
+// tabela com o pronto.json e desfaz tudo se não baterem.
+//
 // Nunca imprime endereços, senhas nem dados: só tabelas e contagens.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import pg from "pg";
+import { diferencasDeContagem } from "../src/lib/backup.ts";
 
 // Mesma ordem do src/lib/backup.ts (chaves estrangeiras), sem as fotos.
 const tabelas = ["turmas", "alunas", "matriculas", "mensalidades", "equipe", "pagamentos", "clientes_asaas", "cobrancas", "logs"];
@@ -51,6 +56,7 @@ if (esquema !== "public" && esquema !== esquemaDeTeste) parar(`Use --esquema pub
 const limpar = opcao("--limpar");
 const conferir = opcao("--conferir");
 const prepararTeste = opcao("--preparar-teste");
+const semCertificado = opcao("--sem-certificado");
 if (esquema === "public" && (limpar || conferir || prepararTeste)) parar("--limpar, --conferir e --preparar-teste são só para o ensaio.");
 const pasta = args[0] && !args[0].startsWith("--") ? resolve(args[0]) : null;
 if (!limpar && !pasta) parar("Informe a pasta semanal/<AAAA-MM-DD> da cópia.");
@@ -89,12 +95,16 @@ function fotosDaPasta(): { caminho: string; arquivo: string }[] {
 
 // ---------------------------------------------------------------- banco
 // O Supabase usa um certificado próprio. Com SUPABASE_DB_CA (caminho do
-// certificado baixado no painel: Database > Settings > SSL) a conexão confere
-// o certificado; sem ele, a conexão continua criptografada, sem conferir quem
-// responde (aceitável para um script rodado à mão, com aviso).
+// certificado baixado no painel: Database > Settings > SSL Configuration) a
+// conexão confere quem responde. Sem ele, o script recusa: a conexão entra como
+// dono do banco, e numa rede de terceiros alguém no meio poderia se passar pelo
+// Supabase. --sem-certificado aceita assim mesmo (só em rede confiável).
 function conectar(url: string) {
   const ca = process.env.SUPABASE_DB_CA;
-  if (!ca) console.log("aviso: sem SUPABASE_DB_CA, o certificado do banco não é conferido.");
+  if (!ca && !semCertificado) {
+    parar("Falta SUPABASE_DB_CA (certificado do banco; ver web/README.md, \"Backup semanal\"). Em rede confiável, dá para seguir com --sem-certificado.");
+  }
+  if (!ca) console.log("aviso: --sem-certificado: o certificado do banco não é conferido.");
   const semSslmode = url.replace(/([?&])sslmode=[^&]*&?/, "$1").replace(/[?&]$/, "");
   return new pg.Client({ connectionString: semSslmode, ssl: ca ? { ca: readFileSync(ca, "utf8") } : { rejectUnauthorized: false } });
 }
@@ -128,14 +138,19 @@ async function prepararEsquema(db: pg.Client) {
 
 // INSERT ... SELECT * FROM jsonb_populate_recordset(...): o próprio Postgres
 // converte cada campo do JSON para o tipo da coluna (data, número, jsonb...).
-async function carregar(db: pg.Client) {
+// Tabela sendo carregada, para a mensagem de erro dizer onde parou.
+let tabelaAtual: string | null = null;
+
+async function carregar(db: pg.Client, pronto: Pronto) {
   await db.query("begin");
   if (esquema === "public") {
     // Sem os gatilhos: senão a trava do log reescreveria as datas como "agora"
     // e o próprio log registraria cada linha restaurada como "criou".
     await db.query("set local session_replication_role = replica");
   }
+  const lidas: Record<string, number> = {};
   for (const t of tabelas) {
+    tabelaAtual = t;
     let total = 0;
     for (const arquivo of partesDe(t)) {
       const r = await db.query(
@@ -146,6 +161,14 @@ async function carregar(db: pg.Client) {
       total += r.rowCount ?? 0;
     }
     console.log(`${t.padEnd(15)} ${String(total).padStart(6)} linhas`);
+    lidas[t] = total;
+  }
+  tabelaAtual = null;
+  // A cópia tem de bater com o pronto.json: parte faltando (download pela
+  // metade) ou sobrando (rodada repetida no mesmo dia) desfaz tudo.
+  const erradas = diferencasDeContagem(lidas, pronto.contagens, tabelas);
+  if (erradas.length > 0) {
+    throw new Error(`a cópia não bate com o pronto.json em: ${erradas.join(", ")}. Nada foi gravado; baixe a cópia de novo ou use outra semana.`);
   }
   // O próximo log continua depois do último id restaurado.
   await db.query(
@@ -216,18 +239,21 @@ try {
       }
       const { rows } = await db.query("select (select count(*) from public.alunas) + (select count(*) from public.logs) as n");
       if (Number(rows[0].n) > 0) parar("O banco de destino já tem alunas ou logs. A restauração é só para um banco vazio.");
-      await carregar(db);
+      await carregar(db, pronto);
       await enviarFotos(urlNovo, variavel("RESTAURAR_SECRET_KEY"));
     } else {
       if (prepararTeste) await prepararEsquema(db);
-      await carregar(db);
+      await carregar(db, pronto);
     }
     console.log("carga terminada");
   }
 } catch (erro) {
   await db.query("rollback").catch(() => {});
   const e = erro as { message?: string; code?: string };
-  console.error(`Falhou: ${e.message ?? "erro inesperado"}${e.code ? ` (código ${e.code})` : ""}`);
+  // Erro do banco: só o código e a tabela. A mensagem do Postgres pode trazer
+  // o valor que falhou (uma data de nascimento, um CPF), e ela não vai para a tela.
+  if (e.code) console.error(`Falhou no banco (código ${e.code})${tabelaAtual ? ` ao carregar ${tabelaAtual}` : ""}. Nada foi gravado.`);
+  else console.error(`Falhou: ${e.message ?? "erro inesperado"}`);
   process.exitCode = 1;
 } finally {
   await db.end();

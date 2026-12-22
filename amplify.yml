@@ -21,6 +21,9 @@ applications:
             # opcionais aqui: numa conta real sem nenhuma das duas, o sistema
             # recusa cobrar (ver web/README.md, "Rotina diária e WhatsApp").
             - 'for v in SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SECRET_KEY ASAAS_URL ASAAS_API_KEY ASAAS_WEBHOOK_TOKEN ROTINA_TOKEN BACKUP_TOKEN; do if [ -z "$(printenv $v)" ]; then echo "Falta a variavel $v no console da Amplify"; exit 1; fi; done'
+            # Quem tem a BACKUP_TOKEN lê todos os dados: ela não pode ser a
+            # mesma senha da rotina (compara sem mostrar nenhuma das duas).
+            - 'if [ "$ROTINA_TOKEN" = "$BACKUP_TOKEN" ]; then echo "BACKUP_TOKEN igual a ROTINA_TOKEN, use senhas diferentes"; exit 1; fi'
             # A Amplify não repassa as variáveis do console ao servidor do
             # Next.js. Gravá-las no .env.production (que nunca vai para o git)
             # faz o sistema enxergá-las quando alguém acessa.

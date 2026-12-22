@@ -1,5 +1,5 @@
 import { tokenConfere } from "@/lib/aviso-asaas";
-import { lerPedidoBackup, proximoPedido, tabelasDoBackup, tamanhoParteBackup, type PedidoBackup } from "@/lib/backup";
+import { casarLinksDasFotos, lerPedidoBackup, proximoPedido, tabelasDoBackup, tamanhoParteBackup, type PedidoBackup } from "@/lib/backup";
 import { supabaseAdmin } from "@/lib/supabase";
 
 // Backup semanal (Etapa 10b): todo domingo às 4h (Brasília) o agendador da AWS
@@ -38,8 +38,9 @@ async function lerParte(pedido: PedidoBackup): Promise<Parte> {
       const links = await admin.storage.from("comprovantes").createSignedUrls(caminhos, validadeDoLinkSegundos);
       // Foto que não existe no balde é falha do backup (o alarme avisa), e não
       // um buraco silencioso na cópia.
-      if (links.error || links.data.some((l) => l.error || !l.signedUrl)) throw new Error("fotos");
-      arquivos = links.data.map((l, i) => ({ caminho: caminhos[i], url: l.signedUrl! }));
+      const casados = links.error ? null : casarLinksDasFotos(caminhos, links.data);
+      if (!casados) throw new Error("fotos");
+      arquivos = casados;
     }
     const ultima = data.length > 0 ? String(data[data.length - 1].id) : null;
     return { tabela: info.nome, arquivos, proximo: proximoPedido(info.nome, ultima, data.length === tamanhoParteBackup) };
@@ -49,7 +50,9 @@ async function lerParte(pedido: PedidoBackup): Promise<Parte> {
     // Tabela pequena, inteira numa parte só (lida de 1000 em 1000).
     const linhas: unknown[] = [];
     for (let inicio = 0; ; inicio += tamanhoParteBackup) {
-      const { data, error } = await admin.from(info.nome).select("*").range(inicio, inicio + tamanhoParteBackup - 1);
+      let consulta = admin.from(info.nome).select("*");
+      for (const coluna of info.ordem) consulta = consulta.order(coluna);
+      const { data, error } = await consulta.range(inicio, inicio + tamanhoParteBackup - 1);
       if (error) throw new Error("leitura");
       linhas.push(...data);
       if (data.length < tamanhoParteBackup) break;

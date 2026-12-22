@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lerPedidoBackup, proximoPedido, tabelasDoBackup } from "./backup.ts";
+import { casarLinksDasFotos, diferencasDeContagem, lerPedidoBackup, proximoPedido, tabelasDoBackup } from "./backup.ts";
 
 const umUuid = "4fc7a463-9ba7-4c56-823f-8e9dd90bb6c5";
 
@@ -44,4 +44,36 @@ test("ordem das tabelas segue as chaves estrangeiras", () => {
   assert.deepEqual(tabelasDoBackup.map((t) => t.nome), [
     "turmas", "alunas", "matriculas", "mensalidades", "equipe", "pagamentos", "clientes_asaas", "cobrancas", "logs", "comprovantes",
   ]);
+});
+
+test("tabela inteira é lida numa ordem fixa (a chave primária), para a leitura de 1000 em 1000 não repetir nem pular linha", () => {
+  const ordens = Object.fromEntries(tabelasDoBackup.filter((t) => !t.chave).map((t) => [t.nome, t.ordem]));
+  assert.deepEqual(ordens, { matriculas: ["aluna_id", "turma_id"], equipe: ["user_id"], clientes_asaas: ["cpf"] });
+});
+
+test("links das fotos casam pelo caminho, não pela posição na lista", () => {
+  const casados = casarLinksDasFotos(["2026/12/a.jpg", "2026/12/b.jpg"], [
+    { path: "2026/12/b.jpg", signedUrl: "https://x/b", error: null },
+    { path: "2026/12/a.jpg", signedUrl: "https://x/a", error: null },
+  ]);
+  assert.deepEqual(casados, [
+    { caminho: "2026/12/a.jpg", url: "https://x/a" },
+    { caminho: "2026/12/b.jpg", url: "https://x/b" },
+  ]);
+});
+
+test("foto sem link (ou com erro) faz o casamento falhar (null)", () => {
+  assert.equal(casarLinksDasFotos(["a.jpg", "b.jpg"], [{ path: "a.jpg", signedUrl: "https://x/a", error: null }]), null);
+  assert.equal(casarLinksDasFotos(["a.jpg"], [{ path: "a.jpg", signedUrl: "", error: "Object not found" }]), null);
+  assert.equal(casarLinksDasFotos(["a.jpg"], [{ path: null, signedUrl: "https://x/a", error: null }]), null);
+});
+
+test("contagens da carga conferidas com o pronto.json: devolve as tabelas que não batem", () => {
+  const esperadas = { turmas: 5, alunas: 8, logs: 1197 };
+  assert.deepEqual(diferencasDeContagem({ turmas: 5, alunas: 8, logs: 1197 }, esperadas, ["turmas", "alunas", "logs"]), []);
+  // parte faltando (cópia baixada pela metade) e parte velha sobrando
+  assert.deepEqual(diferencasDeContagem({ turmas: 5, alunas: 8, logs: 197 }, esperadas, ["turmas", "alunas", "logs"]), ["logs"]);
+  assert.deepEqual(diferencasDeContagem({ turmas: 6, alunas: 8, logs: 1197 }, esperadas, ["turmas", "alunas", "logs"]), ["turmas"]);
+  // tabela sem contagem no pronto.json também não bate
+  assert.deepEqual(diferencasDeContagem({ turmas: 5, cobrancas: 0 }, { turmas: 5 }, ["turmas", "cobrancas"]), ["cobrancas"]);
 });
