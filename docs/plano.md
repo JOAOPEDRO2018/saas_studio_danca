@@ -30,7 +30,7 @@ Pontos a definir na etapa do WhatsApp:
 - Dois perfis: **dona** e **recepção**. As duas veem e editam tudo, menos a Conferência das baixas e os Logs, que são só da dona.
 - A dona tem uma aba de **logs** com o rastreio das atividades: quem, quando, onde (o registro afetado) e o que (antes e depois de cada campo alterado).
 - Entram no log: entradas e saídas (inclusive senha errada), cadastros e edições, mensalidades e pagamentos (inclusive as mudanças feitas pelo sistema, como o aviso do Asaas).
-- Ninguém apaga nem altera um registro de log. Depois de 1 ano o sistema apaga os registros sozinho, mas antes manda o que será apagado para um e-mail de backup (por enquanto, o e-mail do desenvolvedor, joaopedromonteiro2014@gmail.com).
+- Ninguém apaga nem altera um registro de log, e os registros ficam **para sempre** (decidido em 20/12/2026, Etapa 10b: sem limpeza de 1 ano nem cópia por e-mail). Para a LGPD, os campos sensíveis (CPF, nascimento, telefones, e-mail, endereço, restrição médica) aparecem no log como "oculto". A aba tem filtros e baixa o resultado em CSV.
 
 ## Etapas
 
@@ -47,6 +47,6 @@ Cada etapa termina com um commit e uma versão (`CHANGELOG.md`): até a produç�
 | 7 | Primeiro deploy na AWS (Amplify Hosting, região Ohio) | feito (v0.7.0) |
 | 8 | Gerar as mensalidades de cada mês automaticamente, baixa manual com comprovante e conferência da dona | feito (v0.8.0); extra v0.8.1: Configurações da dona (troca de senha) e olho na senha |
 | 9 | Asaas em ambiente de testes (sandbox): criar a cobrança e receber o aviso de pagamento | feito (v0.9.0), com a ficha cadastral completa da aluna |
-| 10 | Envio pelo WhatsApp e rotina diária na AWS (EventBridge + Lambda), incluindo a limpeza dos logs | 10a feita (v0.10.0): cobrança às 9h e WhatsApp pelo Asaas. Falta a 10b: mensalidades das 3h na AWS e limpeza dos logs com cópia por e-mail. O recibo da baixa manual fica para quando houver WhatsApp Business |
+| 10 | Envio pelo WhatsApp e rotina diária na AWS (EventBridge + Lambda), incluindo a limpeza dos logs | 10a feita (v0.10.0): cobrança às 9h e WhatsApp pelo Asaas. 10b feita (v0.10.2): mensalidades geradas pela rotina das 9h, logs para sempre com campos sensíveis ocultos, filtros e download dos logs, alarme de falha por e-mail e backup semanal no S3 (8 semanas, com as fotos). O recibo da baixa manual fica para quando houver WhatsApp Business |
 | 11 | Refinamento com o cliente: avaliar juntos funções, telas e elementos (textos, botões, cores, informações de cada tela) e ajustar | |
-| 12 | Virar a chave para produção com o cliente | |
+| 12 | Virar a chave para produção com o cliente. Inclui o teste completo da restauração do backup num projeto Supabase novo (na 10b foi feito só o ensaio parcial, no próprio banco) | |

@@ -10,6 +10,17 @@ Enquanto o sistema está em construção, a versão começa com **0** e o númer
 
 A versão fica em `web/package.json`, aparece no rodapé do menu do sistema e é marcada no git com uma tag (`v0.7.0`). Para publicar uma versão nova: atualizar o `package.json`, escrever aqui o que mudou, fazer o commit e criar a tag (`git tag -a v0.8.0 -m "..."` e `git push --tags`).
 
+## 0.10.2 (21/12/2026)
+
+- **Logs para sempre:** nenhum registro é apagado, nem depois de 1 ano. A limpeza automática com cópia por e-mail, que estava no plano, foi cancelada.
+- **Dados sensíveis fora do log:** quando alguém muda CPF, data de nascimento, telefone, e-mail, endereço ou restrição médica, o log mostra só "CPF: alterado" (ou "preenchido", "apagado"), sem o valor. Vale daqui para a frente.
+- **Filtros na aba Logs:** por período, por quem fez (ou "Sistema"), por área (alunas, turmas, mensalidades, acessos...) e por nome da aluna ou da turma.
+- **Baixar os logs:** o botão **Baixar** gera uma planilha (CSV, abre no Excel) com tudo o que o filtro encontrou, não só a página da tela.
+- **Mensalidades do mês** agora são geradas pela rotina das 9h da AWS, junto com as cobranças, e não mais pelo agendador das 3h do Supabase.
+- **Alarme:** se a rotina das 9h ou o backup falharem, chega um e-mail.
+- **Backup semanal:** todo domingo às 4h, uma cópia completa dos dados e das fotos dos comprovantes vai para um balde privado da AWS (S3). Ficam as cópias das últimas 8 semanas. A restauração foi ensaiada e a cópia voltou igual ao sistema; o teste completo, num banco novo, fica para a Etapa 12.
+- Para atualizar: rodar `supabase/09-logs-e-backup.sql` e depois `supabase/testes/05-travas.sql` no SQL Editor **antes** de publicar; cadastrar `BACKUP_TOKEN` (diferente da `ROTINA_TOKEN`) no console da Amplify (sem ela, o build para); depois de publicar, montar na AWS o alarme, o balde, a permissão, as variáveis e o agendamento do backup. Passo a passo em `web/README.md`, seções "Alarme de falha" e "Backup semanal".
+
 ## 0.10.1 (20/12/2026)
 
 - O quadro de ajuda da tela **Mensalidades** agora explica a cobrança automática das 9h e o WhatsApp mandado pelo Asaas. O texto antigo ainda pedia para mandar o link pelo WhatsApp, o que faria a família receber a cobrança duas vezes.

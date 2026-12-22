@@ -13,11 +13,12 @@
 | `node --env-file=.env.local scripts/verificar-configuracoes.ts` | Confere no banco a lista dos logins, o log da troca de senha e o fim das sessões (cria e apaga dois logins de teste) |
 | `node --env-file=.env.local scripts/verificar-asaas.ts` | Confere no **sandbox** do Asaas e no banco a geração, o cancelamento e o aviso de pagamento das cobranças (precisa do `npm run dev` na porta 3010; cria e apaga os próprios dados de teste) |
 | `node --env-file=.env.local scripts/completar-demo.ts` | Completa a ficha das 8 alunas de demonstração com nascimento e CPFs fictícios |
+| `node --env-file=.env.local scripts/restaurar-backup.ts <pasta> ...` | Ensaia ou faz a restauração de uma cópia do backup semanal (ver "Backup semanal") |
 
 ## Configurar o Supabase (uma vez)
 
 1. Crie uma conta em https://supabase.com e um projeto novo (região **South America (São Paulo)**). Guarde a senha do banco.
-2. No **SQL Editor**, rode na ordem os arquivos de `../supabase/`: `01-tabelas.sql`, `02-dados-exemplo.sql`, `03-login.sql`, `04-logs.sql`, `05-mensalidades.sql`, `06-configuracoes.sql` e `07-asaas.sql`. Depois, para conferir as travas por perfil, rode `testes/05-travas.sql`: ele termina sempre com um "erro" de propósito, cuja mensagem é o relatório (procure `0 falha(s)`).
+2. No **SQL Editor**, rode na ordem os arquivos de `../supabase/`: `01-tabelas.sql`, `02-dados-exemplo.sql`, `03-login.sql`, `04-logs.sql`, `05-mensalidades.sql`, `06-configuracoes.sql`, `07-asaas.sql`, `08-rotina.sql` e `09-logs-e-backup.sql`. Depois, para conferir as travas por perfil, rode `testes/05-travas.sql`: ele termina sempre com um "erro" de propósito, cuja mensagem é o relatório (procure `0 falha(s)`).
 3. Em **Authentication > Sign In / Providers**, desligue **Allow new users to sign up**. Os acessos da equipe são criados só por você.
 4. Em **Authentication > Users > Add user > Create new user**, crie o acesso de cada pessoa da equipe (e-mail e senha, com **Auto Confirm User** marcado). Depois, no SQL Editor, diga quem é quem (perfil `dona` ou `recepcao`):
    ```sql
@@ -61,13 +62,17 @@
 
 O próprio banco registra cada inclusão, alteração e remoção em turmas, alunas, matrículas e mensalidades (triggers do `04-logs.sql`), com quem fez, quando, onde e o antes e depois de cada campo. Mudanças sem pessoa logada aparecem como "Sistema". Entradas, saídas e tentativas de login são gravadas em `src/app/login/acoes.ts`.
 
-Ninguém altera nem apaga um registro com menos de 1 ano, nem com a chave secreta. Só a dona lê. Antes de ir para produção, esvazie os registros de teste no SQL Editor com `truncate logs;`.
+**Para sempre:** ninguém altera nem apaga um registro, nem com a chave secreta (`proteger_logs()` recusa UPDATE e DELETE, e o `09-logs-e-backup.sql` tira o DELETE da chave secreta). Não há limpeza automática. Só a dona lê. Antes de ir para produção, esvazie os registros de teste no SQL Editor com `truncate logs;` (o `truncate` não passa pelas travas, mas só existe no SQL Editor: a API que o sistema usa não tem esse comando).
+
+**Campos ocultos (LGPD):** em `cpf`, `responsavel_cpf`, `data_nascimento`, `whatsapp`, `responsavel_telefone`, `email`, `endereco`, `bairro`, `cep` e `restricao_medica`, o log guarda `"oculto"` no lugar do valor (trigger `registrar_alteracao()`). A tela mostra "CPF: alterado", "preenchido" ou "apagado" (`descreverOculto` em `src/lib/logs-formatar.ts`). Os registros antigos, de antes do 09, continuam com os valores.
+
+**Filtros e download:** a aba Logs filtra por período (De/Até, no horário de Brasília), quem fez (ou "Sistema"), área e um texto (nome da aluna ou da turma). O filtro fica no endereço da página (`src/lib/logs-filtro.ts`) e vira o `WHERE` da consulta (`consultaFiltrada` em `src/lib/logs.ts`). **Baixar** gera um CSV (abre no Excel: `;`, acentos certos) com **tudo** o que o filtro encontra, não só a página: o navegador pede de 1000 em 1000 em `/logs/baixar` e junta. Só a dona baixa.
 
 ## Mensalidades e baixas
 
-- **Geração automática:** a função `gerar_mensalidades()` (`05-mensalidades.sql`) cria a mensalidade do mês de cada aluna ativa, com o valor e o dia de vencimento do cadastro. O agendador do próprio Supabase (pg_cron) a roda todo dia às **06:00 UTC = 03:00 de Brasília**. Rodar de novo não duplica nada. Ao cadastrar ou reativar uma aluna, o sistema já chama a função para ela.
+- **Geração automática:** a função `gerar_mensalidades()` (`05-mensalidades.sql`) cria a mensalidade do mês de cada aluna ativa, com o valor e o dia de vencimento do cadastro. Desde a Etapa 10b, quem a roda é a **rotina diária das 9h** da AWS, antes de cobrar (ver "Rotina diária e WhatsApp"). Rodar de novo não duplica nada. Ao cadastrar ou reativar uma aluna, o sistema já chama a função para ela.
 - **Primeira mensalidade:** a do primeiro vencimento a partir do cadastro (ou da reativação), guardado em `alunas.cobrar_desde`. Entrou em 20/11 com vencimento dia 10: a primeira é 10/12.
-- **Etapa 10:** a rotina diária da AWS passa a chamar a mesma função antes de cobrar, e o agendamento do Supabase é desligado com `select cron.unschedule('gerar-mensalidades');`. Para ver se o agendador rodou: `select * from cron.job_run_details order by start_time desc limit 3;`.
+- **pg_cron desligado:** o agendamento `gerar-mensalidades` do Supabase (03:00) foi removido pelo `09-logs-e-backup.sql`; o `testes/05-travas.sql` confere que ele não voltou. Se a geração falhar, a rotina responde 500, nada é cobrado naquele dia e o alarme manda e-mail.
 - **Baixa manual:** dinheiro, Pix ou cartão, sempre com foto do comprovante, que fica no balde privado `comprovantes` do Storage. Cada baixa é uma linha da tabela `pagamentos`: ninguém altera nem apaga; só a dona confere ou desfaz (com motivo), na tela **Conferência**. `mensalidades.paga_em` é preenchida pelo banco a partir da baixa que vale.
 - **Multa:** 2% uma vez só, depois do vencimento, sem juros (`taxaMulta` em `src/lib/mensalidades.ts`). Na baixa o valor vem sugerido com a multa, e a pessoa corrige se não cobrou.
 - **Travas contra desvio:** cada foto pertence a uma baixa só (o nome do arquivo leva o id da baixa) e não pode ser vazia; a data do pagamento não pode ser futura; o "cobrar desde" da aluna é definido pelo banco, não pela tela; ninguém da equipe apaga aluna, e o banco recusa apagar aluna que tem mensalidade. Na Conferência, cada baixa mostra o valor devido (com a multa, se paga depois do vencimento) ao lado do recebido, e destaca valor a menos, multa não cobrada e pagamento registrado mais de 3 dias depois da data informada.
@@ -102,7 +107,7 @@ A cobrança das mensalidades atrasadas é um boleto com Pix do Asaas. Nesta etap
 
 ## Rotina diária e WhatsApp
 
-**O que acontece:** todo dia às 9h (Brasília), o agendador da AWS chama a Lambda `isadance-rotina-diaria`, que chama `POST /api/rotina` (`src/app/api/rotina/route.ts`). O sistema gera as cobranças das mensalidades atrasadas dos últimos 30 dias, de alunas ativas (a mesma `gerarCobrancas` do botão), e o **Asaas manda o WhatsApp** a quem paga:
+**O que acontece:** todo dia às 9h (Brasília), o agendador da AWS chama a Lambda `isadance-rotina-diaria`, que chama `POST /api/rotina` (`src/app/api/rotina/route.ts`). Na primeira chamada do dia, o sistema gera as **mensalidades do mês** (`gerar_mensalidades()`; a resposta traz `mensalidadesCriadas`). Depois gera as cobranças das mensalidades atrasadas dos últimos 30 dias, de alunas ativas (a mesma `gerarCobrancas` do botão), e o **Asaas manda o WhatsApp** a quem paga:
 
 - **cobrança criada**, com o link do boleto/Pix;
 - **cobrança vencida**, uma vez, no dia seguinte ao vencimento da cobrança (3 dias para pagar);
@@ -123,9 +128,9 @@ E-mail, SMS e ligação ficam desligados (`src/lib/notificacoes.ts`). O WhatsApp
    - **Configuração > Configuração geral > Editar**: tempo limite **5 min**;
    - **Configuração > Variáveis de ambiente**: `ROTINA_URL` = `https://main.d1q0s564s42n9c.amplifyapp.com/api/rotina` e `ROTINA_TOKEN` = a mesma senha cadastrada na Amplify;
    - **Configuração > Invocação assíncrona > Editar**: novas tentativas **2** e idade máxima do evento **1 hora**. O agendador chama a Lambda sem esperar a resposta: se o sistema estiver fora do ar ou responder erro, é a própria Lambda que tenta de novo. Repetir é seguro (o que já foi cobrado não é cobrado de novo).
-   - Teste: aba **Testar** > Testar. O resultado mostra os totais (geradas, foraDoTeste...).
+   - Teste: aba **Testar** > Testar com o evento `{}` (ou `{"tarefa":"rotina"}`). O resultado mostra os totais (mensalidadesCriadas, geradas, foraDoTeste...).
 2. **EventBridge** > Scheduler > Agendamentos > Criar agendamento: nome `isadance-cobranca-9h`; padrão recorrente, baseado em cron, `0 9 * * ? *`; fuso horário **America/Sao_Paulo**; janela flexível **desativada**. Destino: AWS Lambda > `isadance-rotina-diaria`. Em "Política de repetição": no máximo **2** tentativas e idade máxima do evento **1 hora** (essa vale só se o agendador não conseguir nem chamar a Lambda). Deixe o console criar a função (role) de permissão.
-3. Falhas (sistema fora do ar, erro): aparecem no CloudWatch da Lambda (aba **Monitorar** > Logs). Cobranças recusadas pelo Asaas ou alunas sem dados não são falha da rotina: aparecem na tela Mensalidades e são tentadas de novo no dia seguinte.
+3. Falhas (sistema fora do ar, erro): mandam e-mail pelo alarme (seção "Alarme de falha") e aparecem no CloudWatch da Lambda (aba **Monitorar** > Logs). Cobranças recusadas pelo Asaas ou alunas sem dados não são falha da rotina: aparecem na tela Mensalidades e são tentadas de novo no dia seguinte.
 4. Evite apertar **Gerar cobranças atrasadas** entre 9h e 9h05: se o botão e a rotina pegarem a mesma mensalidade ao mesmo tempo, o banco deixa só uma cobrança, mas o Asaas pode já ter mandado o WhatsApp da outra.
 
 Nunca clique em "Ativar recursos avançados" na conta AWS (irreversível).
@@ -142,6 +147,65 @@ Faça longe das 9h (a rotina não pode rodar no meio da troca), nesta ordem:
 O `scripts/verificar-asaas.ts` só roda no sandbox.
 
 **Teste do WhatsApp com a conta de teste:** cadastre pela tela uma aluna maior de idade, ativa, com o seu celular (o mesmo de `ASAAS_WHATSAPP_TESTE`), o seu CPF e mensalidade de R$ 5,00. Rode `node --env-file=.env.local scripts/teste-whatsapp.ts preparar` (a mensalidade passa a vencer ontem). Às 9h chega "cobrança criada"; no dia seguinte ao vencimento da cobrança (que vence 3 dias depois de criada), "cobrança vencida"; se pagar, "pagamento recebido" e a baixa automática. No fim, `teste-whatsapp.ts apagar` (mostra o que faria) e `teste-whatsapp.ts apagar --confirmar` (cancela no Asaas a cobrança ainda aberta e apaga). Os registros dela nos Logs ficam até a Etapa 12, quando os Logs são zerados.
+
+## Alarme de falha
+
+Se a Lambda `isadance-rotina-diaria` falhar (na rotina das 9h ou no backup de domingo), chega um e-mail. Montar uma vez, no console (região Ohio):
+
+1. **SNS** (https://us-east-2.console.aws.amazon.com/sns/v3/home?region=us-east-2) > Tópicos > Criar tópico: tipo **Padrão**, nome `isadance-alertas`. Dentro dele, **Criar assinatura**: protocolo **E-mail**, o e-mail de quem cuida do sistema. Abra o e-mail da AWS e clique em **Confirm subscription** (sem isso, nada chega).
+2. **CloudWatch** (https://us-east-2.console.aws.amazon.com/cloudwatch/home?region=us-east-2#alarmsV2:) > Criar alarme > Selecionar métrica > Lambda > Por nome da função > `isadance-rotina-diaria` > **Errors**. Estatística **Soma**, período **1 hora**; condição **maior ou igual a 1**; em "Configuração adicional", dados ausentes = **tratar como bom**. Ação: "Em alarme" → notificar `isadance-alertas`. Nome: `isadance-rotina-falhou`.
+3. O e-mail diz só que a Lambda falhou. Para saber o motivo: Lambda > Monitorar > Logs (CloudWatch). Os textos de erro nunca trazem dados das alunas.
+
+## Backup semanal
+
+**O que acontece:** todo domingo às 4h (Brasília), o agendador chama a mesma Lambda com `{"tarefa":"backup"}`. Ela pede os dados a `POST /api/backup` (`src/app/api/backup/route.ts`), de 1000 em 1000 linhas por tabela, e grava no balde S3:
+
+- `semanal/<AAAA-MM-DD>/<tabela>/0001.json`, `0002.json`...: as 9 tabelas (turmas, alunas, matrículas, mensalidades, equipe, pagamentos, clientes do Asaas, cobranças e logs) e a lista das fotos;
+- `semanal/<AAAA-MM-DD>/pronto.json` **por último**, com a hora de início e as contagens. Pasta sem `pronto.json` é cópia que não terminou: não use;
+- `comprovantes/<caminho>`: as fotos das baixas. Cada foto sobe uma vez só (já existindo no balde, é pulada).
+
+As cópias de `semanal/` somem sozinhas depois de **56 dias** (8 semanas); as fotos ficam. O endereço só aceita `Authorization: Bearer <BACKUP_TOKEN>`, uma senha **diferente** da `ROTINA_TOKEN` (quem tem esta lê todos os dados), e fica fora do login no `proxy.ts`. A chave secreta do Supabase nunca sai da Amplify. A rota só lê: não altera nada no banco.
+
+**Montar na AWS (uma vez, região Ohio):**
+
+1. **Balde S3** (https://us-east-2.console.aws.amazon.com/s3/home?region=us-east-2) > Criar bucket: nome `isadance-backup-<sufixo>` (o nome tem de ser único no mundo: use um sufixo seu, como letras aleatórias), região Ohio, **Bloquear todo o acesso público** ligado, criptografia padrão (SSE-S3), versionamento desligado. Depois, aba **Gerenciamento** > Criar regra de ciclo de vida: nome `apagar-semanais`, prefixo `semanal/`, "Expirar as versões atuais dos objetos" em **56 dias**.
+2. **Permissão da Lambda só nesse balde:** Lambda > `isadance-rotina-diaria` > Configuração > Permissões > clique no nome da função (role) > Adicionar permissões > Criar política em linha > JSON (troque `SUFIXO`), nome `isadance-backup-s3`:
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       { "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject"], "Resource": "arn:aws:s3:::isadance-backup-SUFIXO/*" },
+       { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::isadance-backup-SUFIXO" }
+     ]
+   }
+   ```
+   O `ListBucket` faz a AWS responder "não existe" (em vez de "proibido") quando a foto ainda não está no balde.
+3. **Variáveis da Lambda** (Configuração > Variáveis de ambiente), além das da rotina: `BACKUP_URL` = `https://main.d1q0s564s42n9c.amplifyapp.com/api/backup`, `BACKUP_TOKEN` = a mesma senha cadastrada na Amplify, `BACKUP_BALDE` = o nome do balde. Troque também o código pelo `../aws/rotina-diaria/index.mjs` novo e clique em **Deploy**. O tempo limite de **5 min** já serve (no ensaio, a cópia inteira levou segundos).
+4. **Agendamento:** EventBridge > Scheduler > Criar agendamento: nome `isadance-backup-semanal`; cron `0 4 ? * SUN *`; fuso **America/Sao_Paulo**; janela flexível desativada. Destino: Lambda `isadance-rotina-diaria`, com a entrada (payload) `{"tarefa":"backup"}`. Política de repetição: **2** tentativas, idade máxima **1 hora**. Repetir é seguro: a cópia do dia é regravada do zero e o `pronto.json` vem por último.
+5. Teste: aba **Testar** da Lambda com o evento `{"tarefa":"backup"}`. O resultado mostra as contagens; no balde aparece `semanal/<hoje>/pronto.json`.
+
+**Baixar uma cópia** (pelo CloudShell, que já entra com a sua permissão; https://us-east-2.console.aws.amazon.com/cloudshell/home?region=us-east-2):
+
+```bash
+aws s3 ls s3://isadance-backup-SUFIXO/semanal/                  # as datas disponíveis
+aws s3 cp s3://isadance-backup-SUFIXO/semanal/AAAA-MM-DD/ copia/semanal/AAAA-MM-DD/ --recursive
+aws s3 cp s3://isadance-backup-SUFIXO/comprovantes/ copia/comprovantes/ --recursive
+zip -r copia.zip copia
+```
+
+Depois, **Ações > Baixar arquivo** > `copia.zip`, e apague no CloudShell: `rm -rf copia copia.zip`. A cópia tem dados pessoais das alunas (CPF, nascimento, saúde): guarde só enquanto precisar e apague depois.
+
+**Ensaiar a restauração** (no banco atual, num esquema separado `restauracao_teste`; o sistema não é tocado). Precisa da `SUPABASE_DB_URL` no `.env.local` (Supabase > **Connect** > Session pooler; símbolos da senha viram código, ver `.env.example`). Dentro de `web/`, com a pasta descompactada:
+
+```bash
+node --env-file=.env.local scripts/restaurar-backup.ts <copia>/semanal/AAAA-MM-DD --esquema restauracao_teste --preparar-teste
+node --env-file=.env.local scripts/restaurar-backup.ts <copia>/semanal/AAAA-MM-DD --esquema restauracao_teste --conferir
+node --env-file=.env.local scripts/restaurar-backup.ts <copia>/semanal/AAAA-MM-DD --esquema restauracao_teste --limpar
+```
+
+O `--conferir` compara linha a linha cada tabela da cópia com o sistema (e as fotos pelo conteúdo) e termina com "Tudo certo: a cópia volta igual ao sistema". Ele compara com o banco **de agora**: o que foi criado depois da cópia aparece como "só no sistema" (os logs já são cortados na hora do início da cópia). Por isso, confira logo depois de baixar uma cópia recente, ou leia essas diferenças como esperadas. Ensaio feito em 21/12/2026: 9 tabelas e 3 fotos iguais.
+
+**Restaurar de verdade** (só num projeto Supabase **novo e vazio**, com o 01 e do 03 ao 09 rodados, sem o 02): preencha `RESTAURAR_DB_URL`, `RESTAURAR_SUPABASE_URL` e `RESTAURAR_SECRET_KEY` do projeto novo e rode com `--esquema public`. O script recusa se o destino for o projeto atual ou já tiver alunas ou logs. Os logins da equipe (Authentication) não estão na cópia: teriam de ser recriados. O teste completo dessa restauração fica para a Etapa 12.
 
 ## Configurações (só a dona)
 
@@ -167,8 +231,8 @@ O servidor da AWS roda em UTC (3 horas à frente de Brasília). Toda lógica de 
 
 O sistema roda na **AWS Amplify Hosting**, no projeto "Blank Slate" da conta AWS (nova experiência da AWS, região **Ohio, `us-east-2`**, fixa pelo país do cadastro). Endereço: https://main.d1q0s564s42n9c.amplifyapp.com
 
-- **Como publica:** a cada push na branch `main`, a Amplify baixa o repositório e segue a receita do `../amplify.yml`: Node 22, `npm ci`, confere se as chaves do Supabase, do Asaas e da rotina existem, grava as chaves no `.env.production` e roda `npm run build`. Leva uns 5 minutos.
-- **Chaves:** ficam no console da Amplify, em **Hosting > Environment variables**: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `ASAAS_URL`, `ASAAS_API_KEY` (sem a barra antes do `$`), `ASAAS_WEBHOOK_TOKEN` e `ROTINA_TOKEN`, sem aspas; e, conforme a conta do Asaas, `ASAAS_WHATSAPP_TESTE` ou `ASAAS_LIBERAR_TODOS`. A `AMPLIFY_MONOREPO_APP_ROOT=web` a Amplify cria sozinha. Para trocar uma chave: mude o valor lá e faça um novo deploy (**Redeploy this version**), porque o valor é gravado na hora do build.
+- **Como publica:** a cada push na branch `main`, a Amplify baixa o repositório e segue a receita do `../amplify.yml`: Node 22, `npm ci`, confere se as chaves do Supabase, do Asaas, da rotina e do backup existem, grava as chaves no `.env.production` e roda `npm run build`. Leva uns 5 minutos.
+- **Chaves:** ficam no console da Amplify, em **Hosting > Environment variables**: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `ASAAS_URL`, `ASAAS_API_KEY` (sem a barra antes do `$`), `ASAAS_WEBHOOK_TOKEN`, `ROTINA_TOKEN` e `BACKUP_TOKEN`, sem aspas; e, conforme a conta do Asaas, `ASAAS_WHATSAPP_TESTE` ou `ASAAS_LIBERAR_TODOS`. A `AMPLIFY_MONOREPO_APP_ROOT=web` a Amplify cria sozinha. Para trocar uma chave: mude o valor lá e faça um novo deploy (**Redeploy this version**), porque o valor é gravado na hora do build.
 - **Logs de build:** no console da Amplify, clique no deploy e abra a fase que falhou. Se faltar uma chave, o build para com "Falta a variavel X no console da Amplify".
 - **Logs do servidor** (erros com o sistema já no ar): CloudWatch, pelo link **Hosting > Monitoring** da Amplify.
 - **Não ative** o firewall (WAF, US$ 15/mês) nem "recursos avançados" da conta (irreversível).
