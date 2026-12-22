@@ -30,7 +30,7 @@ Pontos a definir na etapa do WhatsApp:
 - Dois perfis: **dona** e **recepção**. As duas veem e editam tudo, menos a Conferência das baixas e os Logs, que são só da dona.
 - A dona tem uma aba de **logs** com o rastreio das atividades: quem, quando, onde (o registro afetado) e o que (antes e depois de cada campo alterado).
 - Entram no log: entradas e saídas (inclusive senha errada), cadastros e edições, mensalidades e pagamentos (inclusive as mudanças feitas pelo sistema, como o aviso do Asaas).
-- Ninguém apaga nem altera um registro de log, e os registros ficam **para sempre** (decidido em 20/12/2026, Etapa 10b: sem limpeza de 1 ano nem cópia por e-mail). Para a LGPD, os campos sensíveis (CPF, nascimento, telefones, e-mail, endereço, restrição médica) aparecem no log como "oculto". A aba tem filtros e baixa o resultado em CSV.
+- Ninguém apaga nem altera um registro de log, e os registros ficam **para sempre** (decidido em 20/12/2026, Etapa 10b: sem limpeza de 1 ano nem cópia por e-mail). Para a LGPD, os campos sensíveis (CPF, nascimento, telefones, e-mail, endereço, restrição médica) aparecem no log como "oculto". A aba tem filtros e baixa o resultado em CSV. **Risco aceito** (LGPD, decidido em 21/12/2026): sem prazo, um pedido de exclusão de uma família não tem como apagar só os registros daquela aluna; rever na Etapa 12 com a dona, junto com um procedimento manual para anonimizar os registros de uma aluna.
 
 ## Etapas
 
@@ -58,5 +58,7 @@ Os registros de teste (inclusive logs antigos, de antes de 21/12/2026, que ainda
 - Supabase: esvaziar as tabelas de teste e o balde `comprovantes` do Storage.
 - S3: esvaziar o balde do backup inteiro (`semanal/` e `comprovantes/`), ou esperar 56 dias e esvaziar `comprovantes/`.
 - Computador e CloudShell: apagar todo CSV de logs baixado, zip e pasta de cópia, e o que tiver ficado no CloudShell.
+- Decidir com a dona (e o contador) o prazo de guarda das fotos dos comprovantes, aplicado nas duas pontas: Storage do Supabase e `comprovantes/` do S3 (decidido em 21/12/2026 deixar para a Etapa 12).
+- Rever com a dona o risco aceito dos logs para sempre (ver "Equipe e logs").
 - Asaas: as contas de teste e o sandbox ficam de fora do sistema novo (ver "Trocar de conta do Asaas" no `web/README.md`).
 

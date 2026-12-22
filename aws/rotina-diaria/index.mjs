@@ -91,11 +91,16 @@ export async function rodarBackup({ url, token, data, s3, buscar = fetch, maxCha
   return { partes, ...contagens, fotosNovas };
 }
 
+// O balde fica em São Paulo (sa-east-1), como o banco: a cópia com dados de
+// saúde de menores não fica guardada fora do Brasil. A Lambda roda em Ohio e
+// grava lá. BACKUP_REGIAO só se um dia o balde mudar de região.
+export const regiaoDoBalde = (env) => env.BACKUP_REGIAO?.trim() || "sa-east-1";
+
 // S3 de verdade (só na Lambda; os testes usam um falso). Sem a permissão de
 // listar o balde, o S3 responde 403 (e não 404) para foto que não existe.
 async function s3DoBalde(balde) {
   const { S3Client, PutObjectCommand, HeadObjectCommand } = await import("@aws-sdk/client-s3");
-  const cliente = new S3Client({});
+  const cliente = new S3Client({ region: regiaoDoBalde(process.env) });
   return {
     gravar: (chave, corpo, tipo) => cliente.send(new PutObjectCommand({ Bucket: balde, Key: chave, Body: corpo, ContentType: tipo })),
     existe: async (chave) => {

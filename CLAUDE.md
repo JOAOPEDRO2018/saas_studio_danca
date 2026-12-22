@@ -29,12 +29,12 @@ O gestor confere cada achado antes de repassar ou corrigir. Achado de revisor é
 ## Fluxo de cada etapa
 - Brainstorming → spec → plano → execução nativa (o gestor implementa) → revisores → correções → versão.
 - Versão `0.<etapa>.0`; correções entre etapas `0.N.1`; produção (etapa 12) = `1.0.0`. Cada versão atualiza `web/package.json`, o `CHANGELOG.md` (em português, para o usuário) e uma tag anotada enviada com `--tags`.
-- **Commit e push no fim de cada etapa estão autorizados.** Antes do push, varra o intervalo de commits atrás de `sb_secret_`, `sb_publishable_` e `$aact_` com valor, e de qualquer `.env` que não seja `.env.example`.
+- **Commit e push no fim de cada etapa estão autorizados.** Antes do push, varra o intervalo de commits atrás de `sb_secret_`, `sb_publishable_` e `$aact_` com valor, de endereços `postgres://` ou `postgresql://` com senha (`usuario:senha@`), de qualquer `.env` que não seja `.env.example` e de cópias do backup (`copia/`, `*.zip`).
 - Mudança de SQL: o usuário roda no SQL Editor do Supabase **antes** do push.
 - Testes: `npm test` em `web/` (node:test, `src/lib/*.test.ts`, imports com `.ts`). Scripts de verificação em `web/scripts/verificar-*.ts`.
 
 ## Segurança e LGPD (valem sempre)
-- Nunca imprimir valores de segredos: chaves do Supabase, `$aact_...`, `ASAAS_WEBHOOK_TOKEN`, `ROTINA_TOKEN`. Conferir só nome e formato.
+- Nunca imprimir valores de segredos: chaves do Supabase, `$aact_...`, `ASAAS_WEBHOOK_TOKEN`, `ROTINA_TOKEN`, `BACKUP_TOKEN`, `SUPABASE_DB_URL` (senha do dono do banco), `RESTAURAR_DB_URL` e `RESTAURAR_SECRET_KEY`. Conferir só nome e formato.
 - Nunca digitar senha real do usuário nem clicar em "Entrar" com credencial real. Nunca colar chave de API ou token em campo de site.
 - CPF, data de nascimento, telefone, restrição médica e corpo de webhook nunca vão para log, console, URL ou mensagem de erro.
 - CPF fictício nos testes. Telefone e CPF reais do usuário só quando digitados por ele, nunca em código, git ou chat. Teste de WhatsApp nunca usa números cadastrados no sistema.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { handler, rodarBackup, rodarRotina } from "./index.mjs";
+import { handler, regiaoDoBalde, rodarBackup, rodarRotina } from "./index.mjs";
 
 // "fetch" falso: devolve as respostas em ordem e guarda os pedidos.
 function buscarFalso(respostas) {
@@ -162,4 +162,10 @@ test("handler: tarefa desconhecida e backup sem balde falham antes de chamar o s
   } finally {
     process.env = antes;
   }
+});
+
+test("balde do backup fica em São Paulo, salvo se BACKUP_REGIAO disser outra região", () => {
+  assert.equal(regiaoDoBalde({}), "sa-east-1");
+  assert.equal(regiaoDoBalde({ BACKUP_REGIAO: "" }), "sa-east-1");
+  assert.equal(regiaoDoBalde({ BACKUP_REGIAO: " us-east-2 " }), "us-east-2");
 });
