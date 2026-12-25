@@ -18,7 +18,7 @@ A versão fica em `web/package.json`, aparece no rodapé do menu do sistema e é
 - **Baixar os logs:** o botão **Baixar** gera uma planilha (CSV, abre no Excel) com tudo o que o filtro encontrou, não só a página da tela.
 - **Mensalidades do mês** agora são geradas pela rotina das 9h da AWS, junto com as cobranças, e não mais pelo agendador das 3h do Supabase.
 - **Alarme:** se a rotina das 9h ou o backup falharem, chega um e-mail.
-- **Backup semanal:** todo domingo às 4h, uma cópia completa dos dados e das fotos dos comprovantes vai para um balde privado da AWS (S3) em São Paulo, no Brasil. Ficam as cópias das últimas 8 semanas. A restauração foi ensaiada e a cópia voltou igual ao sistema; o teste completo, num banco novo, fica para a Etapa 12.
+- **Backup semanal:** todo domingo às 4h, uma cópia completa dos dados e das fotos dos comprovantes vai para um balde privado da AWS (S3), por enquanto em Ohio (EUA), porque a região de São Paulo apareceu indisponível para a conta. A mudança para São Paulo fica pendente. Ficam as cópias das últimas 8 semanas. A restauração foi ensaiada e a cópia voltou igual ao sistema; o teste completo, num banco novo, fica para a Etapa 12.
 - Para atualizar: rodar `supabase/09-logs-e-backup.sql` e depois `supabase/testes/05-travas.sql` no SQL Editor **antes** de publicar; cadastrar `BACKUP_TOKEN` (diferente da `ROTINA_TOKEN`) no console da Amplify (sem ela, o build para); depois de publicar, montar na AWS o alarme, o balde, a permissão, as variáveis e o agendamento do backup. Passo a passo em `web/README.md`, seções "Alarme de falha" e "Backup semanal".
 
 ## 0.10.1 (20/12/2026)

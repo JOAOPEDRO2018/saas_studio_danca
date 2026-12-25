@@ -166,9 +166,9 @@ Se a Lambda `isadance-rotina-diaria` falhar (na rotina das 9h ou no backup de do
 
 As cópias de `semanal/` somem sozinhas depois de **56 dias** (8 semanas); as fotos em `comprovantes/` ficam (como no Supabase). Apagar uma foto ou um dado no sistema **não** apaga no S3: a foto tem de ser apagada também em `comprovantes/` do balde, e as cópias de `semanal/` somem em até 56 dias. Não reduza o "Max rows" da Data API do Supabase para menos de 1000: o backup e o download dos logs leem de 1000 em 1000 e parariam na primeira parte. O endereço só aceita `Authorization: Bearer <BACKUP_TOKEN>`, uma senha **diferente** da `ROTINA_TOKEN` (quem tem esta lê todos os dados), e fica fora do login no `proxy.ts`. A chave secreta do Supabase nunca sai da Amplify. A rota só lê: não altera nada no banco.
 
-**Montar na AWS (uma vez).** A Lambda e o agendamento ficam em Ohio, como a rotina; o **balde fica em São Paulo** (`sa-east-1`), como o banco, para a cópia com dados de saúde de menores não ficar guardada fora do Brasil. A Lambda grava lá direto (`regiaoDoBalde` em `index.mjs`; a variável `BACKUP_REGIAO` só se um dia o balde mudar de região).
+**Montar na AWS (uma vez).** A Lambda e o agendamento ficam em Ohio, como a rotina. O balde deveria ficar em **São Paulo** (`sa-east-1`), como o banco, para a cópia com dados de saúde de menores não ficar guardada fora do Brasil (decisão de 21/12/2026), e é essa a região que a Lambda usa se nada for dito (`regiaoDoBalde` em `index.mjs`). Mas em 25/12/2026 o console mostrou São Paulo como indisponível para esta conta, e o balde foi criado em **Ohio** (`us-east-2`), com a variável `BACKUP_REGIAO=us-east-2` na Lambda. Pendência: ao passar a conta para o plano pago, ver se São Paulo libera e mudar o balde (criar o novo, trocar `BACKUP_BALDE` e apagar `BACKUP_REGIAO`).
 
-1. **Balde S3** (https://sa-east-1.console.aws.amazon.com/s3/home?region=sa-east-1) > Criar bucket: nome `isadance-backup-<sufixo>` (o nome tem de ser único no mundo: use um sufixo seu, como letras aleatórias), região **América do Sul (São Paulo) sa-east-1**, **Bloquear todo o acesso público** ligado, criptografia padrão (SSE-S3), versionamento desligado. Depois, aba **Gerenciamento** > Criar regra de ciclo de vida: nome `apagar-semanais`, prefixo `semanal/`, "Expirar as versões atuais dos objetos" em **56 dias**.
+1. **Balde S3** (https://us-east-2.console.aws.amazon.com/s3/home?region=us-east-2; em São Paulo, quando liberar: https://sa-east-1.console.aws.amazon.com/s3/home?region=sa-east-1) > Criar bucket: nome `isadance-backup-<sufixo>` (o nome tem de ser único no mundo: use um sufixo seu, como letras aleatórias), a região escolhida, **Bloquear todo o acesso público** ligado, criptografia padrão (SSE-S3), versionamento desligado. Depois, aba **Gerenciamento** > Criar regra de ciclo de vida: nome `apagar-semanais`, prefixo `semanal/`, "Expirar as versões atuais dos objetos" em **56 dias**.
 2. **Permissão da Lambda só nesse balde:** Lambda > `isadance-rotina-diaria` > Configuração > Permissões > clique no nome da função (role) > Adicionar permissões > Criar política em linha > JSON (troque `SUFIXO`), nome `isadance-backup-s3`:
    ```json
    {
@@ -180,16 +180,17 @@ As cópias de `semanal/` somem sozinhas depois de **56 dias** (8 semanas); as fo
    }
    ```
    O `ListBucket` faz a AWS responder "não existe" (em vez de "proibido") quando a foto ainda não está no balde.
-3. **Variáveis da Lambda** (Configuração > Variáveis de ambiente), além das da rotina: `BACKUP_URL` = `https://main.d1q0s564s42n9c.amplifyapp.com/api/backup`, `BACKUP_TOKEN` = a mesma senha cadastrada na Amplify, `BACKUP_BALDE` = o nome do balde. Troque também o código pelo `../aws/rotina-diaria/index.mjs` novo e clique em **Deploy**. Em Configuração geral, suba o tempo limite para **15 min** (não custa nada a mais se não for usado): no ensaio a cópia inteira levou segundos, mas o log cresce para sempre e a cópia é sempre completa.
+3. **Variáveis da Lambda** (Configuração > Variáveis de ambiente), além das da rotina: `BACKUP_URL` = `https://main.d1q0s564s42n9c.amplifyapp.com/api/backup`, `BACKUP_TOKEN` = a mesma senha cadastrada na Amplify, `BACKUP_BALDE` = o nome do balde e, enquanto o balde estiver em Ohio, `BACKUP_REGIAO` = `us-east-2`. Troque também o código pelo `../aws/rotina-diaria/index.mjs` novo e clique em **Deploy**. Em Configuração geral, suba o tempo limite para **15 min** (não custa nada a mais se não for usado): no ensaio a cópia inteira levou segundos, mas o log cresce para sempre e a cópia é sempre completa.
 4. **Agendamento:** EventBridge > Scheduler > Criar agendamento: nome `isadance-backup-semanal`; cron `0 4 ? * SUN *`; fuso **America/Sao_Paulo**; janela flexível desativada. Destino: Lambda `isadance-rotina-diaria`, com a entrada (payload) `{"tarefa":"backup"}`. Política de repetição: **2** tentativas, idade máxima **1 hora**. Repetir é seguro: as partes do dia são regravadas e o `pronto.json` vem por último. Se uma rodada repetida no mesmo dia falhar no meio, podem sobrar partes da rodada anterior; a restauração percebe (as contagens não batem com o `pronto.json`) e recusa. Por isso, evite testar o backup aos domingos.
 5. Teste: aba **Testar** da Lambda com o evento `{"tarefa":"backup"}`. O resultado mostra as contagens; no balde aparece `semanal/<hoje>/pronto.json`.
 
 **Baixar uma cópia** (pelo CloudShell, que já entra com a sua permissão; https://us-east-2.console.aws.amazon.com/cloudshell/home?region=us-east-2):
 
 ```bash
-aws s3 ls s3://isadance-backup-SUFIXO/semanal/ --region sa-east-1     # as datas disponíveis
-aws s3 cp s3://isadance-backup-SUFIXO/semanal/AAAA-MM-DD/ copia/semanal/AAAA-MM-DD/ --recursive --region sa-east-1
-aws s3 cp s3://isadance-backup-SUFIXO/comprovantes/ copia/comprovantes/ --recursive --region sa-east-1
+aws s3 ls s3://isadance-backup-SUFIXO/semanal/                  # as datas disponíveis
+aws s3 cp s3://isadance-backup-SUFIXO/semanal/AAAA-MM-DD/ copia/semanal/AAAA-MM-DD/ --recursive
+aws s3 cp s3://isadance-backup-SUFIXO/comprovantes/ copia/comprovantes/ --recursive
+# (com o balde em São Paulo, acrescente --region sa-east-1 a cada linha)
 zip -r copia.zip copia
 ```
 
