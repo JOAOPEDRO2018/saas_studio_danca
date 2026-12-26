@@ -60,6 +60,7 @@ Os registros de teste (inclusive logs antigos, de antes de 21/12/2026, que ainda
 - Computador e CloudShell: apagar todo CSV de logs baixado, zip e pasta de cópia, e o que tiver ficado no CloudShell.
 - Decidir com a dona (e o contador) o prazo de guarda das fotos dos comprovantes, aplicado nas duas pontas: Storage do Supabase e `comprovantes/` do S3 (decidido em 21/12/2026 deixar para a Etapa 12).
 - Rever com a dona o risco aceito dos logs para sempre (ver "Equipe e logs").
+- Ensaio da restauração com a cópia **real** do S3 (baixada pelo CloudShell): ficou pendente em 26/12/2026 porque o CloudShell estava bloqueado pela verificação da conta AWS nova. O backup real rodou em 25/12/2026 com as mesmas contagens do ensaio local (que voltou igual ao sistema). Fazer assim que o CloudShell liberar; no mesmo momento, tentar de novo o balde em São Paulo.
 - Balde do backup: decidido em São Paulo, mas criado em Ohio (EUA) em 25/12/2026 porque São Paulo apareceu como indisponível para a conta. Ao passar a conta AWS para o plano pago, mudar para São Paulo; se não der, citar a guarda nos EUA no aviso de privacidade às famílias.
 - Asaas: as contas de teste e o sandbox ficam de fora do sistema novo (ver "Trocar de conta do Asaas" no `web/README.md`).
 
